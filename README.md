@@ -1,103 +1,113 @@
 # AC Schedule Card
 
-[English](README.en.md)
+A Lovelace card for weekly programs on an air conditioner (`climate`). Each program has days, a start time, a duration, a mode, a temperature and a fan speed. Programs are stored in a Home Assistant **Schedule** helper (`schedule`). An automation blueprint turns the AC on when a program starts and off when it ends.
 
-Card Lovelace para criar programas semanais para um ar condicionado (`climate`). Cada programa tem dias, hora de início, duração, modo, temperatura e velocidade. Os programas ficam guardados num helper **Horário** (`schedule`) do Home Assistant. Um blueprint de automação liga o AC no início de cada programa e desliga-o no fim.
+- Each program has a switch to turn it on or off without deleting it.
+- Programs can run past midnight. Overlapping programs are rejected.
+- Programs can pause in vacation mode (in the blueprint; the card can show a notice too).
+- Colours come from your theme, and no background, border or radius is forced on `ha-card`, so card-mod works.
+- The interface follows the user's Home Assistant language: English, with a Portuguese translation.
 
-- Liga e desliga cada programa com um interruptor, sem o apagar.
-- Aceita programas que passam da meia-noite e não deixa criar programas sobrepostos.
-- Pode ficar em pausa com um modo de férias (só no blueprint, ou também como aviso no card).
-- Usa as cores do tema e não força fundo, borda nem raio no `ha-card`, por isso funciona com card-mod.
-- Os textos estão em português e inglês, conforme o idioma do utilizador.
-
-## Capturas de ecrã
+## Screenshots
 
 | | |
 |---|---|
-| <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/list-dark.png" width="420" alt="Lista de programas, tema escuro"> | <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/list-light.png" width="420" alt="Lista de programas em pausa, tema claro"> |
-| <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/edit-dark.png" width="420" alt="Editar um programa, tema escuro"> | <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/edit-mobile-light.png" width="300" alt="Editar um programa num telemóvel, tema claro"> |
+| <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/list-dark.png" width="420" alt="Program list, dark theme"> | <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/list-light.png" width="420" alt="Paused program list, light theme"> |
+| <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/edit-dark.png" width="420" alt="Editing a program, dark theme"> | <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/edit-mobile-light.png" width="300" alt="Editing a program on a phone, light theme"> |
 
-O card adapta-se à largura que tem, não à do ecrã. Abaixo de 420px, os campos passam para duas colunas. As capturas foram feitas com [docs/demo.html](docs/demo.html), uma página de teste com dados simulados.
+The card adapts to its own width, not the screen width. Below 420px the fields wrap to two columns. The screenshots come from [docs/demo.html](docs/demo.html), a test page with mocked data.
 
-## Requisitos
+## Requirements
 
-- Home Assistant 2024.10 ou mais recente.
-- Para guardar programas, o utilizador tem de ser **administrador**, porque o card usa `schedule/update`. Os outros utilizadores só veem os programas.
+- Home Assistant 2024.10 or newer.
+- Saving programs needs an **administrator** user, because the card uses `schedule/update`. Other users can only see the programs.
 
-## Instalação
+## Installation
 
 ### HACS
 
-1. HACS → menu ⋮ → **Repositórios personalizados** → adiciona o URL deste repositório com a categoria **Dashboard**.
-2. Procura **AC Schedule Card**, instala e recarrega o browser.
+1. HACS → ⋮ menu → **Custom repositories** → add this repository's URL with category **Dashboard**.
+2. Search for **AC Schedule Card**, install it and reload the browser.
 
 ### Manual
 
-1. Copia `dist/ac-schedule-card.js` para `config/www/ac-schedule-card/`.
-2. Em **Definições → Painéis → Recursos**, adiciona `/local/ac-schedule-card/ac-schedule-card.js` como **Módulo JavaScript**.
+1. Copy `dist/ac-schedule-card.js` to `config/www/ac-schedule-card/`.
+2. In **Settings → Dashboards → Resources**, add `/local/ac-schedule-card/ac-schedule-card.js` as a **JavaScript module**.
 
-## Configuração
+## Configuration
 
-Para cada AC:
+For each AC:
 
-1. **Horário**: em **Definições → Dispositivos e serviços → Ajudantes → Criar ajudante → Horário**, cria um horário vazio, por exemplo "Programação AC Sala". Não lhe adiciones blocos à mão, porque o card trata disso.
+1. **Schedule**: in **Settings → Devices & services → Helpers → Create helper → Schedule**, create an empty schedule, for example "AC Living schedule". Do not add blocks by hand; the card manages them.
 
-   Em alternativa, o card cria-o por ti: no editor visual, escolhe o AC e carrega em **Criar horário**. O botão só aparece a administradores. Nesse caso, cria o card (passo 4) antes da automação.
-2. **Temporizador**: em **Ajudantes → Temporizador**, cria um temporizador com **Restaurar** ligado, por exemplo "Programa AC Sala".
-3. **Automação**: importa o blueprint, cria uma automação a partir dele e escolhe o horário, o AC e o temporizador.
+   Or let the card create it: in the visual editor, pick the AC and press **Create schedule**. The button is shown to administrators only. In that case, add the card (step 4) before the automation.
+2. **Timer**: in **Helpers → Timer**, create a timer with **Restore** on, for example "AC Living program".
+3. **Automation**: import the blueprint, create an automation from it, and pick the schedule, the AC and the timer.
 
-   [![Importar blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcesarmigueloc%2Fac-schedule-card%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fac_schedule.yaml)
+   [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcesarmigueloc%2Fac-schedule-card%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fac_schedule.yaml)
 
-   Ou importa à mão o URL `https://github.com/cesarmigueloc/ac-schedule-card/blob/main/blueprints/automation/ac_schedule.yaml`.
-4. **Card**: no dashboard, **Editar → Adicionar cartão**, procura **AC Schedule Card** e escolhe o AC e o horário no editor visual. Também podes usar YAML:
+   Or import this URL by hand: `https://github.com/cesarmigueloc/ac-schedule-card/blob/main/blueprints/automation/ac_schedule.yaml`.
+4. **Card**: in the dashboard, **Edit → Add card**, search for **AC Schedule Card** and pick the AC and the schedule in the visual editor. YAML also works:
 
 ```yaml
 type: custom:ac-schedule-card
-entity: climate.ac_sala
-schedule: schedule.programacao_ac_sala
+entity: climate.living_ac
+schedule: schedule.ac_living_schedule
 ```
 
-| Opção | Obrigatória | Descrição |
+| Option | Required | Description |
 |---|---|---|
-| `entity` | sim | A entidade `climate`. Os modos e as velocidades disponíveis vêm dela. |
-| `schedule` | sim | O helper `schedule` deste AC. Aceita `schedule.xxx` ou só `xxx`. |
-| `pause_entities` | não | Lista de entidades. Se alguma estiver `on` ou `armed_vacation`, o card mostra "Em pausa". Isto é só um aviso: quem impede o AC de ligar são as condições de pausa do blueprint. |
-| `title` | não | Título da secção (por omissão "PROGRAMAÇÃO"). |
+| `entity` | yes | The `climate` entity. The available modes and fan speeds come from it. |
+| `schedule` | yes | The `schedule` helper for this AC. Accepts `schedule.xxx` or `xxx`. |
+| `pause_entities` | no | A list of entities. If any is `on` or `armed_vacation`, the card shows "Paused". This is only a notice: the blueprint's pause conditions are what stop the AC from turning on. |
+| `title` | no | Section title (default "SCHEDULE"). |
 
 ### Blueprint
 
-| Entrada | Descrição |
+| Input | Description |
 |---|---|
-| Horário | O helper `schedule` usado pelo card. |
-| Ar condicionado | A entidade `climate`. |
-| Temporizador | Um `timer` só para este AC, com Restaurar ligado. |
-| Condições de pausa | Opcional. Se alguma for verdadeira, os programas não ligam o AC. Por exemplo, um `input_boolean` de férias ligado ou um alarme em `armed_vacation`. |
-| Ações em caso de falha | Opcional. Correm se o AC não confirmar o modo, a temperatura ou a velocidade depois de 3 tentativas, ou se não desligar depois de 5 tentativas. A variável `message` tem a descrição. Por exemplo, `notify.mobile_app_…` com `message: "{{ message }}"`. |
+| Schedule helper | The `schedule` helper the card uses. |
+| Air conditioner | The `climate` entity. |
+| Program timer | A `timer` for this AC only, with Restore on. |
+| Pause conditions | Optional. If any is true, programs do not turn the AC on. For example, a vacation `input_boolean` that is on, or an alarm in `armed_vacation`. |
+| Failure actions | Optional. They run if the AC does not confirm the mode, temperature or fan speed after 3 attempts, or does not turn off after 5 attempts. The variable `message` holds a description. For example, `notify.mobile_app_…` with `message: "{{ message }}"`. |
 
-Comportamento:
+Behaviour:
 
-- No início de um programa, o blueprint define o modo, a temperatura e a velocidade (até 3 tentativas) e inicia o temporizador com a duração do programa.
-- Quando o temporizador acaba, desliga o AC (até 5 tentativas, com 1 minuto entre elas).
-- Se desligares o AC à mão, o temporizador é cancelado.
-- Se desligares o programa no card enquanto está a correr, o AC desliga logo.
-- Depois de reiniciar o Home Assistant, só retoma programas que começaram há menos de 15 minutos.
+- When a program starts, the blueprint sets the mode, temperature and fan speed (up to 3 attempts) and starts the timer for the program's duration.
+- When the timer finishes, it turns the AC off (up to 5 attempts, 1 minute apart).
+- If you turn the AC off by hand, the timer is cancelled.
+- If you turn a program off in the card while it is running, the AC turns off at once.
+- After Home Assistant restarts, it only resumes programs that started less than 15 minutes ago.
 
-## Formato dos dados
+## Data format
 
-Cada programa corresponde a blocos do horário com o mesmo `data.p`:
+A program is the set of schedule blocks that share the same `data.id`:
 
 ```yaml
-data: { p: p1a2b3c, ini: "07:00", dur: 60, ativo: true, modo: heat, temp: 21, vent: auto }
+data: { id: p1a2b3c, start: "07:00", duration: 60, enabled: true, mode: heat, temp: 21, fan: auto }
 ```
 
-Um programa que passa da meia-noite gera também um bloco `00:00` no dia seguinte. Os blocos sem `data.p` não são alterados pelo card.
+| Key | Meaning |
+|---|---|
+| `id` | Program id, shared by all its blocks. |
+| `start` | Start time, `HH:MM`. |
+| `duration` | Minutes. |
+| `enabled` | `false` keeps the program without running it. |
+| `mode` | HVAC mode, for example `heat` or `cool`. |
+| `temp` | Target temperature. |
+| `fan` | Fan mode; empty if the AC has none. |
 
-## Testes
+A program that runs past midnight also creates a `00:00` block on the next day. The card does not change blocks without `data.id`.
+
+Versions before 2.0.0 stored the same values under other key names. The card and the blueprint still read them, and the card rewrites a schedule with the new names the next time it saves it.
+
+## Tests
 
 ```bash
 node test/progs.test.mjs
 ```
 
-## Licença
+## License
 
 [MIT](LICENSE)

@@ -23,7 +23,7 @@ customElements.define('ha-card', class extends HTMLElement { connectedCallback()
   background: 'var(--card-background-color)', borderRadius: 'var(--ha-card-border-radius)', boxShadow: '0 1px 3px rgba(0,0,0,.15)' }); } });
 await import('../dist/ac-schedule-card.js');
 
-const data = (p, ini, dur, modo, temp, vent, ativo = true) => ({ p, ini, dur, ativo, modo, temp, vent });
+const data = (id, start, duration, mode, temp, fan, enabled = true) => ({ id, start, duration, enabled, mode, temp, fan });
 const a = data('p1', '07:00', 60, 'heat', 21, 'auto'), b = data('p2', '22:30', 120, 'cool', 24, 'low', false);
 const blk = (from, to, d) => ({ from, to, data: d });
 let sc = { id: 'living_room_ac', name: 'Living room AC', icon: 'mdi:calendar-clock' };

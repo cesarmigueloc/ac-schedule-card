@@ -1,7 +1,7 @@
 /* AC Schedule Card - weekly on/off programs for a climate entity, stored in a schedule helper.
  * MIT License */
 (function () {
-const VERSION = '1.3.0';
+const VERSION = '2.0.0';
 if (customElements.get('ac-schedule-card')) return;
 
 const I18N = {
@@ -46,23 +46,26 @@ const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m %
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
 const durT = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
 
-/* A program = all schedule blocks sharing data.p; a block after midnight is the previous day's continuation. */
+/* Block data written before v2.0.0 used other key names; they are read and rewritten on the next save. */
+const LEGACY = { p: 'id', ini: 'start', dur: 'duration', ativo: 'enabled', modo: 'mode', vent: 'fan' };
+const norm = x => { const o = {}; for (const k in x) o[LEGACY[k] || k] = x[k]; return o; };
+/* A program = all schedule blocks sharing data.id; a block after midnight is the previous day's continuation. */
 const progs = sc => {
   const m = new Map();
   DAYS.forEach((d, i) => (sc[d] || []).forEach(b => {
-    const x = b.data;
-    if (!x || !x.p) return;
-    if (!m.has(x.p)) m.set(x.p, Object.assign({}, x, { dias: Array(7).fill(false) }));
-    if (b.from.slice(0, 5) === x.ini) m.get(x.p).dias[i] = true;
+    const x = b.data && norm(b.data);
+    if (!x || !x.id) return;
+    if (!m.has(x.id)) m.set(x.id, Object.assign({}, x, { days: Array(7).fill(false) }));
+    if (b.from.slice(0, 5) === x.start) m.get(x.id).days[i] = true;
   }));
-  return [...m.values()].sort((a, b) => a.ini < b.ini ? -1 : 1);
+  return [...m.values()].sort((a, b) => a.start < b.start ? -1 : 1);
 };
-/* Programs back to schedule blocks; blocks without data.p are kept untouched. Throws on overlap. */
+/* Programs back to schedule blocks; blocks without a program id are kept untouched. Throws on overlap. */
 const blocks = (sc, list, overlapMsg, dayNames) => {
-  const out = DAYS.map(d => (sc[d] || []).filter(b => !b.data || !b.data.p));
+  const out = DAYS.map(d => (sc[d] || []).filter(b => !b.data || !norm(b.data).id));
   list.forEach(g => {
-    const { dias, ...data } = g, s = Number(g.ini.slice(0, 2)) * 60 + Number(g.ini.slice(3, 5)), e = s + g.dur;
-    dias.forEach((on, i) => {
+    const { days, ...data } = g, s = Number(g.start.slice(0, 2)) * 60 + Number(g.start.slice(3, 5)), e = s + g.duration;
+    days.forEach((on, i) => {
       if (!on) return;
       out[i].push({ from: hhmm(s) + ':00', to: hhmm(Math.min(e, 1440)) + ':00', data });
       if (e > 1440) out[(i + 1) % 7].push({ from: '00:00:00', to: hhmm(e - 1440) + ':00', data });
@@ -156,8 +159,8 @@ class AcScheduleCard extends HTMLElement {
       const r = this.attachShadow({ mode: 'open' });
       r.addEventListener('click', e => this._click(e));
       r.addEventListener('change', e => {
-        const k = e.target.dataset && e.target.dataset.p;
-        if (k && this._ed && e.target.value) this._ed[k] = k === 'dur' ? Number(e.target.value) : e.target.value;
+        const k = e.target.dataset && e.target.dataset.f;
+        if (k && this._ed && e.target.value) this._ed[k] = k === 'duration' ? Number(e.target.value) : e.target.value;
       });
     }
     if (this._hass) this.hass = this._hass;
@@ -230,27 +233,27 @@ class AcScheduleCard extends HTMLElement {
     const k = b.dataset.a, v = b.dataset.v, d = this._ed, t = this._t(), a = this._attrs();
     if (k === 'padd') {
       const modes = this._modes(a), hot = [9, 10, 11, 0, 1, 2, 3].includes(new Date().getMonth()), f = a.fan_modes || [];
-      const modo = modes.includes(hot ? 'heat' : 'cool') ? (hot ? 'heat' : 'cool') : modes[0];
-      this._ed = { p: 'p' + Date.now().toString(36), novo: true, ini: '07:00', dur: 60, ativo: true, modo,
-        temp: this._clamp(hot ? 21 : 24, a), vent: f.includes('auto') ? 'auto' : f[0], dias: [1, 1, 1, 1, 1, 0, 0].map(Boolean) };
+      const mode = modes.includes(hot ? 'heat' : 'cool') ? (hot ? 'heat' : 'cool') : modes[0];
+      this._ed = { id: 'p' + Date.now().toString(36), isNew: true, start: '07:00', duration: 60, enabled: true, mode,
+        temp: this._clamp(hot ? 21 : 24, a), fan: f.includes('auto') ? 'auto' : f[0], days: [1, 1, 1, 1, 1, 0, 0].map(Boolean) };
       this._err = '';
     } else if (k === 'pedit') {
-      const g = this._sc && progs(this._sc).find(x => x.p === v);
+      const g = this._sc && progs(this._sc).find(x => x.id === v);
       if (g) this._ed = g;
       this._err = '';
     } else if (k === 'ptog') {
-      this._save(l => l.map(x => x.p === v ? Object.assign(x, { ativo: !x.ativo }) : x));
+      this._save(l => l.map(x => x.id === v ? Object.assign(x, { enabled: !x.enabled }) : x));
       return;
     } else if (!d) return;
-    else if (k === 'pday') d.dias[v] = !d.dias[v];
-    else if (k === 'pmodo') d.modo = v;
+    else if (k === 'pday') d.days[v] = !d.days[v];
+    else if (k === 'pmode') d.mode = v;
     else if (k === 'ptemp') d.temp = this._clamp(d.temp + Number(v) * (a.target_temp_step || 1), a);
-    else if (k === 'pvent') d.vent = v;
+    else if (k === 'pfan') d.fan = v;
     else if (k === 'pcancel') { this._ed = null; this._err = ''; }
-    else if (k === 'pdel') { if (d.del) { this._save(l => l.filter(x => x.p !== d.p)); return; } d.del = true; }
+    else if (k === 'pdel') { if (d.del) { this._save(l => l.filter(x => x.id !== d.id)); return; } d.del = true; }
     else if (k === 'psave') {
-      if (!d.dias.some(Boolean)) this._err = t.pick_day;
-      else { const { novo, del, ...g } = d; this._save(l => l.filter(x => x.p !== g.p).concat(g)); return; }
+      if (!d.days.some(Boolean)) this._err = t.pick_day;
+      else { const { isNew, del, ...g } = d; this._save(l => l.filter(x => x.id !== g.id).concat(g)); return; }
     }
     this._redraw();
   }
@@ -279,20 +282,20 @@ class AcScheduleCard extends HTMLElement {
     const h = '<h4>' + esc(this._cfg.title || t.title) + '</h4>' + (this._paused() ? '<p class="pnote">' + t.paused + '</p>' : '');
     if (d) {
       const chip = (k, v, x, on) => '<button class="fan' + (on ? ' sel' : '') + '" data-a="' + k + '" data-v="' + esc(v) + '" aria-pressed="' + !!on + '">' + esc(x) + '</button>';
-      const du = DUR.includes(d.dur) ? DUR : DUR.concat(d.dur).sort((x, y) => x - y);
+      const du = DUR.includes(d.duration) ? DUR : DUR.concat(d.duration).sort((x, y) => x - y);
       return h + '<div class="ped"><h4>' + t.days + '</h4><div class="pdays">'
-        + DAYS.map((x, i) => '<button class="fan pday' + (d.dias[i] ? ' sel' : '') + '" data-a="pday" data-v="' + i + '" aria-label="' + t.day_name[i] + '" aria-pressed="' + d.dias[i] + '">' + t.day_short[i] + '</button>').join('')
-        + '</div><div class="p2"><div><h4>' + t.start + '</h4><input type="time" data-p="ini" aria-label="' + t.start_time + '" value="' + esc(d.ini) + '"></div>'
-        + '<div><h4>' + t.off_after + '</h4><select data-p="dur" aria-label="' + t.duration + '">' + du.map(m => '<option value="' + m + '">' + durT(m) + '</option>').join('') + '</select></div>'
+        + DAYS.map((x, i) => '<button class="fan pday' + (d.days[i] ? ' sel' : '') + '" data-a="pday" data-v="' + i + '" aria-label="' + t.day_name[i] + '" aria-pressed="' + d.days[i] + '">' + t.day_short[i] + '</button>').join('')
+        + '</div><div class="p2"><div><h4>' + t.start + '</h4><input type="time" data-f="start" aria-label="' + t.start_time + '" value="' + esc(d.start) + '"></div>'
+        + '<div><h4>' + t.off_after + '</h4><select data-f="duration" aria-label="' + t.duration + '">' + du.map(m => '<option value="' + m + '">' + durT(m) + '</option>').join('') + '</select></div>'
         + '<div><h4>' + t.temp + '</h4><div class="pt"><button data-a="ptemp" data-v="-1" aria-label="' + t.lower + '">−</button><b>' + this._fmt(d.temp) + '</b><button data-a="ptemp" data-v="1" aria-label="' + t.raise + '">+</button></div></div></div>'
-        + '<h4>' + t.mode + '</h4><div class="fans">' + this._modes(a).map(m => chip('pmodo', m, mT(m), d.modo === m)).join('') + '</div>'
-        + ((a.fan_modes || []).length ? '<h4>' + t.fan + '</h4><div class="fans">' + a.fan_modes.map(f => chip('pvent', f, fT(f), d.vent === f)).join('') + '</div>' : '')
+        + '<h4>' + t.mode + '</h4><div class="fans">' + this._modes(a).map(m => chip('pmode', m, mT(m), d.mode === m)).join('') + '</div>'
+        + ((a.fan_modes || []).length ? '<h4>' + t.fan + '</h4><div class="fans">' + a.fan_modes.map(f => chip('pfan', f, fT(f), d.fan === f)).join('') + '</div>' : '')
         + er + '<div class="pact"><button class="fan sel" data-a="psave"' + dis + '>' + t.save + '</button><button class="fan" data-a="pcancel"' + dis + '>' + t.cancel + '</button>'
-        + (d.novo ? '' : '<button class="fan del" data-a="pdel"' + dis + '>' + (d.del ? t.confirm : t.del) + '</button>') + '</div></div>';
+        + (d.isNew ? '' : '<button class="fan del" data-a="pdel"' + dis + '>' + (d.del ? t.confirm : t.del) + '</button>') + '</div></div>';
     }
-    return h + (sc ? progs(sc).map(g => '<div class="prow' + (g.ativo ? '' : ' off') + '"><button class="pe" data-a="pedit" data-v="' + esc(g.p) + '"><b>' + esc(g.ini) + '</b><span>'
-      + esc(mT(g.modo) + ' ' + this._fmt(g.temp) + (g.vent ? ' · ' + fT(g.vent) : '') + ' · ' + durT(g.dur)) + '<small>' + esc(this._daysT(g.dias)) + '</small></span></button>'
-      + '<button class="sw" role="switch" aria-checked="' + !!g.ativo + '" aria-label="' + t.program_at + ' ' + esc(g.ini) + '" data-a="ptog" data-v="' + esc(g.p) + '"' + dis + '></button></div>').join('') : '')
+    return h + (sc ? progs(sc).map(g => '<div class="prow' + (g.enabled ? '' : ' off') + '"><button class="pe" data-a="pedit" data-v="' + esc(g.id) + '"><b>' + esc(g.start) + '</b><span>'
+      + esc(mT(g.mode) + ' ' + this._fmt(g.temp) + (g.fan ? ' · ' + fT(g.fan) : '') + ' · ' + durT(g.duration)) + '<small>' + esc(this._daysT(g.days)) + '</small></span></button>'
+      + '<button class="sw" role="switch" aria-checked="' + !!g.enabled + '" aria-label="' + t.program_at + ' ' + esc(g.start) + '" data-a="ptog" data-v="' + esc(g.id) + '"' + dis + '></button></div>').join('') : '')
       + er + (sc ? '<button class="fan" data-a="padd">' + t.add + '</button>' : '');
   }
 
@@ -300,8 +303,8 @@ class AcScheduleCard extends HTMLElement {
     const r = this.shadowRoot, hc = r.querySelector('ha-card');
     if (!hc) r.innerHTML = CSS + '<ha-card>' + html + '</ha-card>';
     else { const tp = document.createElement('template'); tp.innerHTML = html; morph(hc, tp.content); }
-    if (this._ed) r.querySelectorAll('[data-p]').forEach(el => {
-      const v = String(this._ed[el.dataset.p]);
+    if (this._ed) r.querySelectorAll('[data-f]').forEach(el => {
+      const v = String(this._ed[el.dataset.f]);
       if (el.value !== v && (el.localName === 'select' || r.activeElement !== el)) el.value = v;
     });
   }

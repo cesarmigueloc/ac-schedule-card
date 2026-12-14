@@ -59,37 +59,38 @@ variables:
 triggers:
   - trigger: state
     entity_id: !input schedule
-    id: horario
+    id: schedule
   - trigger: homeassistant
     event: start
-    id: arranque
+    id: ha_start
   - trigger: event
     event_type: timer.finished
     event_data:
       entity_id: !input timer
-    id: fim
+    id: timer_end
   - trigger: state
     entity_id: !input climate
     to: "off"
     not_from: [unavailable, unknown]
-    id: desligado
+    id: turned_off
 
 conditions:
   - alias: On schedule changes, only react when the running program changes
     condition: template
     value_template: >-
-      {% macro p(s) %}{{ s.attributes.get('p', '') if s.state == 'on' and s.attributes.get('ativo') else '' }}{% endmacro %}
-      {% if trigger.id != 'horario' %}true
+      {% macro program(s) %}{{ s.attributes.get('id', s.attributes.get('p', '')) if s.state == 'on'
+         and s.attributes.get('enabled', s.attributes.get('ativo')) else '' }}{% endmacro %}
+      {% if trigger.id != 'schedule' %}true
       {% elif trigger.from_state is none or trigger.to_state is none
          or trigger.from_state.state not in ['on', 'off'] or trigger.to_state.state not in ['on', 'off'] %}false
-      {% else %}{{ p(trigger.from_state) != p(trigger.to_state) }}{% endif %}
+      {% else %}{{ program(trigger.from_state) != program(trigger.to_state) }}{% endif %}
 
 actions:
   - choose:
       - alias: AC turned off by hand - cancel the program timer
         conditions:
           - condition: trigger
-            id: desligado
+            id: turned_off
         sequence:
           - action: timer.cancel
             target:
@@ -98,7 +99,7 @@ actions:
       - alias: Program ended - turn the AC off
         conditions:
           - condition: trigger
-            id: fim
+            id: timer_end
         sequence:
           - alias: Up to 5 attempts, 1 minute apart
             repeat:
@@ -124,11 +125,11 @@ actions:
       - alias: Program block ended or was turned off in the card - end the timer
         conditions:
           - condition: template
-            value_template: "{{ not (is_state(h, 'on') and state_attr(h, 'ativo') == true) }}"
+            value_template: "{{ not (is_state(h, 'on') and (state_attr(h, 'enabled') or state_attr(h, 'ativo')) == true) }}"
         sequence:
           - if:
               - condition: template
-                value_template: "{{ trigger.id == 'horario' and is_state(tm, 'active') }}"
+                value_template: "{{ trigger.id == 'schedule' and is_state(tm, 'active') }}"
             then:
               - action: timer.finish
                 target:
@@ -139,33 +140,34 @@ actions:
           - condition: not
             conditions: !input pause_conditions
         sequence:
-          - variables:
-              modo: "{{ state_attr(h, 'modo') }}"
+          - alias: Program settings (key names from before v2.0.0 are still read)
+            variables:
+              mode: "{{ state_attr(h, 'mode') or state_attr(h, 'modo') }}"
               temp: "{{ state_attr(h, 'temp') }}"
-              vent: "{{ state_attr(h, 'vent') }}"
-              passou: >-
-                {% set i = today_at(state_attr(h, 'ini')) %}
+              fan: "{{ state_attr(h, 'fan') or state_attr(h, 'vent') }}"
+              elapsed: >-
+                {% set i = today_at(state_attr(h, 'start') or state_attr(h, 'ini')) %}
                 {% if i > now() + timedelta(seconds=5) %}{% set i = i - timedelta(days=1) %}{% endif %}
                 {{ (now() - i).total_seconds() | int }}
-              dur: "{{ state_attr(h, 'dur') | int * 60 }}"
+              duration: "{{ (state_attr(h, 'duration') or state_attr(h, 'dur')) | int * 60 }}"
           - alias: After a restart, only resume programs that started less than 15 minutes ago
             condition: template
-            value_template: "{{ trigger.id == 'horario' or (is_state(tm, 'idle') and passou < 900) }}"
+            value_template: "{{ trigger.id == 'schedule' or (is_state(tm, 'idle') and elapsed < 900) }}"
           - alias: 10 s of slack, so back-to-back programs do not turn the AC off in between
             action: timer.start
             target:
               entity_id: "{{ tm }}"
             data:
-              duration: "{{ [dur - passou + 10, 10] | max }}"
+              duration: "{{ [duration - elapsed + 10, 10] | max }}"
           - repeat:
               sequence:
                 - action: climate.set_hvac_mode
                   target:
                     entity_id: "{{ ac }}"
                   data:
-                    hvac_mode: "{{ modo }}"
+                    hvac_mode: "{{ mode }}"
                   continue_on_error: true
-                - wait_template: "{{ is_state(ac, modo) }}"
+                - wait_template: "{{ is_state(ac, mode) }}"
                   timeout: "00:00:30"
                   continue_on_timeout: true
                 - action: climate.set_temperature
@@ -176,7 +178,7 @@ actions:
                   continue_on_error: true
                 - if:
                     - condition: template
-                      value_template: "{{ vent not in [none, ''] }}"
+                      value_template: "{{ fan not in [none, ''] }}"
                   then:
                     - delay:
                         seconds: 3
@@ -184,24 +186,24 @@ actions:
                       target:
                         entity_id: "{{ ac }}"
                       data:
-                        fan_mode: "{{ vent }}"
+                        fan_mode: "{{ fan }}"
                       continue_on_error: true
                 - wait_template: >-
-                    {{ is_state(ac, modo) and state_attr(ac, 'temperature') | float(0) == temp | float
-                       and (not vent or state_attr(ac, 'fan_mode') == vent) }}
+                    {{ is_state(ac, mode) and state_attr(ac, 'temperature') | float(0) == temp | float
+                       and (not fan or state_attr(ac, 'fan_mode') == fan) }}
                   timeout: "00:00:45"
                   continue_on_timeout: true
               until:
                 - condition: template
                   value_template: >-
-                    {{ (is_state(ac, modo) and state_attr(ac, 'temperature') | float(0) == temp | float
-                        and (not vent or state_attr(ac, 'fan_mode') == vent))
+                    {{ (is_state(ac, mode) and state_attr(ac, 'temperature') | float(0) == temp | float
+                        and (not fan or state_attr(ac, 'fan_mode') == fan))
                        or not is_state(tm, 'active') or repeat.index >= 3 }}
           - if:
               - condition: template
                 value_template: >-
-                  {{ is_state(tm, 'active') and not (is_state(ac, modo) and state_attr(ac, 'temperature') | float(0) == temp | float
-                     and (not vent or state_attr(ac, 'fan_mode') == vent)) }}
+                  {{ is_state(tm, 'active') and not (is_state(ac, mode) and state_attr(ac, 'temperature') | float(0) == temp | float
+                     and (not fan or state_attr(ac, 'fan_mode') == fan)) }}
             then:
               - variables:
                   message: "{{ state_attr(ac, 'friendly_name') }}: did not confirm the programmed mode, temperature or fan speed."
