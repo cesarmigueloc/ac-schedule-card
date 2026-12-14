@@ -41,6 +41,8 @@ O card adapta-se à largura que tem, não à do ecrã. Abaixo de 420px, os campo
 Para cada AC:
 
 1. **Horário**: em **Definições → Dispositivos e serviços → Ajudantes → Criar ajudante → Horário**, cria um horário vazio, por exemplo "Programação AC Sala". Não lhe adiciones blocos à mão, porque o card trata disso.
+
+   Em alternativa, o card cria-o por ti: no editor visual, escolhe o AC e carrega em **Criar horário**. O botão só aparece a administradores. Nesse caso, cria o card (passo 4) antes da automação.
 2. **Temporizador**: em **Ajudantes → Temporizador**, cria um temporizador com **Restaurar** ligado, por exemplo "Programa AC Sala".
 3. **Automação**: importa o blueprint, cria uma automação a partir dele e escolhe o horário, o AC e o temporizador.
 

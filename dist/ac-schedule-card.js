@@ -11,6 +11,7 @@ const I18N = {
     paused: 'Paused', pick_day: 'Pick at least one day.', no_read: 'Could not read the schedule.',
     no_save: 'Could not save.', not_found: 'Schedule helper not found.', admin: 'Only an administrator can change the schedule.',
     setup: 'Pick an air conditioner and a schedule helper in the card editor.',
+    create: 'Create schedule', new_name: '{n} schedule', no_create: 'Could not create the schedule.',
     f_entity: 'Air conditioner', f_schedule: 'Schedule helper', f_pause: 'Pause entities (optional)', f_title: 'Title (optional)',
     h_schedule: 'An empty schedule helper for this AC only. The card writes its blocks.',
     h_pause: 'Shows "Paused" when any of these is on or armed_vacation. Only a notice: the blueprint does the pausing.',
@@ -26,6 +27,7 @@ const I18N = {
     paused: 'Em pausa', pick_day: 'Escolhe pelo menos um dia.', no_read: 'Não consegui ler a programação.',
     no_save: 'Não consegui guardar.', not_found: 'Horário não encontrado.', admin: 'Só um administrador pode mudar a programação.',
     setup: 'Escolhe um ar condicionado e um horário no editor do card.',
+    create: 'Criar horário', new_name: 'Programação {n}', no_create: 'Não consegui criar o horário.',
     f_entity: 'Ar condicionado', f_schedule: 'Horário', f_pause: 'Entidades de pausa (opcional)', f_title: 'Título (opcional)',
     h_schedule: 'Um horário vazio, só para este AC. O card escreve os blocos.',
     h_pause: 'Mostra "Em pausa" quando alguma estiver on ou armed_vacation. É só um aviso: quem pausa é o blueprint.',
@@ -36,6 +38,7 @@ const I18N = {
     fans: { auto: 'Auto', low: 'Baixa', medium: 'Média', high: 'Alta', diffuse: 'Difusa', low_mid: 'Méd-baixa', mid_high: 'Méd-alta' },
   },
 };
+const lang = h => I18N[((h && h.locale && h.locale.language) || 'en').split('-')[0]] || I18N.en;
 const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const DUR = [15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720];
 const PAUSE_STATES = ['on', 'armed_vacation'];
@@ -125,10 +128,10 @@ class AcScheduleCard extends HTMLElement {
     return { entity: Object.keys((hass && hass.states) || {}).find(e => e.startsWith('climate.')) || '', schedule: '' };
   }
 
-  /* Visual editor, drawn by Home Assistant from this schema. */
-  static getConfigForm() {
-    const ha = document.querySelector('home-assistant'), l = (ha && ha.hass && ha.hass.locale && ha.hass.locale.language) || navigator.language || 'en';
-    const t = I18N[l.split('-')[0]] || I18N.en;
+  static getConfigElement() { return document.createElement('ac-schedule-card-editor'); }
+
+  /* Visual editor schema, drawn by ha-form in AcScheduleCardEditor. */
+  static _form(t) {
     const labels = { entity: t.f_entity, schedule: t.f_schedule, pause_entities: t.f_pause, title: t.f_title };
     const helpers = { schedule: t.h_schedule, pause_entities: t.h_pause };
     return {
@@ -182,7 +185,7 @@ class AcScheduleCard extends HTMLElement {
     if (sig !== this._sig) { this._sig = sig; this._render(); }
   }
 
-  _t() { const l = (this._hass && this._hass.locale && this._hass.locale.language) || 'en'; return I18N[l.split('-')[0]] || I18N.en; }
+  _t() { return lang(this._hass); }
   _redraw() { this._sig = ''; if (this._hass) this.hass = this._hass; }
   _paused() { return [].concat(this._cfg.pause_entities || []).some(e => { const s = this._hass.states[e]; return s && PAUSE_STATES.includes(s.state); }); }
 
@@ -304,7 +307,59 @@ class AcScheduleCard extends HTMLElement {
   }
 }
 
+/* Visual editor: the schema form, plus a button that lets an admin create the schedule helper and fill it in. */
+class AcScheduleCardEditor extends HTMLElement {
+  setConfig(c) { this._cfg = c; this._draw(); }
+  set hass(h) { this._hass = h; this._draw(); }
+
+  _draw() {
+    const h = this._hass, c = this._cfg;
+    if (!h || !c) return;
+    const t = lang(h);
+    if (!this._f) {
+      this._f = document.createElement('ha-form');
+      this._f.addEventListener('value-changed', e => this._set(e.detail.value));
+      this._b = document.createElement('ha-button');
+      this._b.addEventListener('click', () => this._create());
+      this._m = document.createElement('p');
+      this._m.setAttribute('role', 'alert');
+      this._m.style.cssText = 'margin:8px 0 0;color:var(--error-color)';
+      this.append(this._f, this._b, this._m);
+    }
+    Object.assign(this._f, { hass: h, data: c }, AcScheduleCard._form(t));
+    this._b.textContent = t.create;
+    this._b.style.display = h.user && h.user.is_admin && c.entity && !c.schedule ? '' : 'none';
+    this._b.disabled = !!this._busy;
+  }
+
+  _set(c) {
+    this._cfg = c; this._draw();
+    this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: c }, bubbles: true, composed: true }));
+  }
+
+  async _create() {
+    const h = this._hass, t = lang(h), s = h.states[this._cfg.entity];
+    if (this._busy) return;
+    this._busy = true; this._m.textContent = ''; this._draw();
+    try {
+      const name = t.new_name.replace('{n}', String((s && s.attributes.friendly_name) || this._cfg.entity).trim());
+      const sc = await h.callWS({ type: 'schedule/create', name, icon: 'mdi:calendar-clock' });
+      let id;
+      for (let i = 0; i < 20 && !id; i++) {
+        const e = (await h.callWS({ type: 'config/entity_registry/list' })).find(x => x.platform === 'schedule' && x.unique_id === sc.id);
+        if (e) id = e.entity_id; else await new Promise(r => setTimeout(r, 250));
+      }
+      if (!id) throw new Error(t.no_create);
+      this._set(Object.assign({}, this._cfg, { schedule: id }));
+    } catch (e) {
+      this._m.textContent = e.code === 'unauthorized' ? t.admin : e.message || t.no_create;
+    }
+    this._busy = false; this._draw();
+  }
+}
+
 customElements.define('ac-schedule-card', AcScheduleCard);
+customElements.define('ac-schedule-card-editor', AcScheduleCardEditor);
 window.customCards = window.customCards || [];
 window.customCards.push({ type: 'ac-schedule-card', name: 'AC Schedule Card', description: 'Weekly programs for a climate entity, stored in a schedule helper.',
   preview: true, documentationURL: 'https://github.com/cesarmigueloc/ac-schedule-card' });

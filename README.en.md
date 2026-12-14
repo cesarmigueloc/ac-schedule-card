@@ -41,6 +41,8 @@ The card adapts to its own width, not the screen width. Below 420px the fields w
 For each AC:
 
 1. **Schedule**: in **Settings → Devices & services → Helpers → Create helper → Schedule**, create an empty schedule, for example "AC Living schedule". Do not add blocks by hand; the card manages them.
+
+   Or let the card create it: in the visual editor, pick the AC and press **Create schedule**. The button is shown to administrators only. In that case, add the card (step 4) before the automation.
 2. **Timer**: in **Helpers → Timer**, create a timer with **Restore** on, for example "AC Living program".
 3. **Automation**: import the blueprint, create an automation from it, and pick the schedule, the AC and the timer.
 

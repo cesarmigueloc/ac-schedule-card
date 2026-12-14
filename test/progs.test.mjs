@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 let Card;
 globalThis.HTMLElement = class {};
 globalThis.window = globalThis;
-globalThis.customElements = { get: () => undefined, define: (n, c) => { Card = c; } };
+globalThis.customElements = { get: () => undefined, define: (n, c) => { if (n === 'ac-schedule-card') Card = c; } };
 console.info = () => {};
 new Function(readFileSync(new URL('../dist/ac-schedule-card.js', import.meta.url), 'utf8'))();
 const { _progs: progs, _blocks: blocks } = Card;
