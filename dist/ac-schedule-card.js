@@ -1,7 +1,7 @@
 /* AC Schedule Card - weekly on/off programs for a climate entity, stored in a schedule helper.
  * MIT License */
 (function () {
-const VERSION = '2.0.1';
+const VERSION = '2.0.2';
 if (customElements.get('ac-schedule-card')) return;
 
 const I18N = {
@@ -99,7 +99,7 @@ const morph = (a, b) => {
 /* Colours come from the theme: no background, border or radius is forced on ha-card. */
 const CSS = `<style>
 :host{display:block}
-.root{container-type:inline-size;padding:14px;color:var(--fg);--fg:var(--primary-text-color);--soft:color-mix(in srgb,var(--fg) 7%,transparent);--line:color-mix(in srgb,var(--fg) 12%,transparent);--r:min(var(--ha-card-border-radius,14px),14px);--ri:min(var(--ha-card-border-radius,12px),12px);--err:color-mix(in srgb,var(--error-color,#db4437) 55%,var(--fg))}
+.root{container-type:inline-size;padding:var(--ac-schedule-card-padding,14px);color:var(--fg);--fg:var(--primary-text-color);--soft:color-mix(in srgb,var(--fg) 7%,transparent);--line:color-mix(in srgb,var(--fg) 12%,transparent);--r:min(var(--ha-card-border-radius,14px),14px);--ri:min(var(--ha-card-border-radius,12px),12px);--err:color-mix(in srgb,var(--error-color,#db4437) 55%,var(--fg))}
 h4{margin:10px 0 7px;text-transform:uppercase;font-size:11px;font-weight:600;letter-spacing:1.2px;opacity:.65}
 .fans{display:flex;flex-wrap:wrap;gap:7px}
 .fan{padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--fg);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
@@ -116,7 +116,7 @@ h4{margin:10px 0 7px;text-transform:uppercase;font-size:11px;font-weight:600;let
 .pdays{display:grid;grid-template-columns:repeat(7,minmax(0,36px));gap:6px}.pday{width:100%;aspect-ratio:1;padding:0}
 .p2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.p2>div{min-width:0}.p2 h4{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .p2 input,.p2 select,.pt{box-sizing:border-box;width:100%;height:38px;padding:0 10px;border-radius:var(--ri);border:1px solid var(--line);background:var(--soft);color:var(--fg);font:inherit;font-size:16px;min-width:0;max-width:100%;margin:0;display:block;-webkit-appearance:none;appearance:none}
-.p2 input::-webkit-date-and-time-value{text-align:left;margin:0}
+.p2 input{line-height:36px}.p2 input::-webkit-date-and-time-value{text-align:left;margin:0;line-height:36px}
 .p2 option{background:var(--card-background-color);color:var(--fg)}
 .pt{display:flex;align-items:center;justify-content:space-between;padding:0 3px}
 .pt button{width:32px;height:32px;border:0;border-radius:var(--ri);background:var(--soft);color:var(--fg);font:inherit;font-size:18px;cursor:pointer}

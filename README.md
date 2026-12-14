@@ -15,7 +15,7 @@ A Lovelace card for weekly programs on an air conditioner (`climate`). Each prog
 | <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/list-dark.png" width="420" alt="Program list, dark theme"> | <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/list-light.png" width="420" alt="Paused program list, light theme"> |
 | <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/edit-dark.png" width="420" alt="Editing a program, dark theme"> | <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/edit-mobile-light.png" width="300" alt="Editing a program on a phone, light theme"> |
 
-The card adapts to its own width, not the screen width. Below 420px the fields wrap to two columns. The screenshots come from [docs/demo.html](docs/demo.html), a test page with mocked data.
+The card adapts to its own width, not the screen width. To embed it inside another card without its inner padding, set the CSS variable `--ac-schedule-card-padding: 0` on it or on a parent. Below 420px the fields wrap to two columns. The screenshots come from [docs/demo.html](docs/demo.html), a test page with mocked data.
 
 ## Requirements
 
