@@ -10,6 +10,15 @@ A Lovelace card for weekly programs on an air conditioner (`climate`). Each prog
 - Colours come from your theme, and no background, border or radius is forced on `ha-card`, so card-mod works.
 - The text is in English or Portuguese, depending on the user's language.
 
+## Screenshots
+
+| | |
+|---|---|
+| <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/list-dark.png" width="420" alt="Program list, dark theme"> | <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/list-light.png" width="420" alt="Paused program list, light theme"> |
+| <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/edit-dark.png" width="420" alt="Editing a program, dark theme"> | <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/edit-mobile-light.png" width="300" alt="Editing a program on a phone, light theme"> |
+
+The card adapts to its own width, not the screen width. Below 420px the fields wrap to two columns. The screenshots come from [docs/demo.html](docs/demo.html), a test page with mocked data.
+
 ## Requirements
 
 - Home Assistant 2024.10 or newer.

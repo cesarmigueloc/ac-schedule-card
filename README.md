@@ -10,6 +10,15 @@ Card Lovelace para criar programas semanais para um ar condicionado (`climate`).
 - Usa as cores do tema e não força fundo, borda nem raio no `ha-card`, por isso funciona com card-mod.
 - Os textos estão em português e inglês, conforme o idioma do utilizador.
 
+## Capturas de ecrã
+
+| | |
+|---|---|
+| <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/list-dark.png" width="420" alt="Lista de programas, tema escuro"> | <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/list-light.png" width="420" alt="Lista de programas em pausa, tema claro"> |
+| <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/edit-dark.png" width="420" alt="Editar um programa, tema escuro"> | <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/edit-mobile-light.png" width="300" alt="Editar um programa num telemóvel, tema claro"> |
+
+O card adapta-se à largura que tem, não à do ecrã. Abaixo de 420px, os campos passam para duas colunas. As capturas foram feitas com [docs/demo.html](docs/demo.html), uma página de teste com dados simulados.
+
 ## Requisitos
 
 - Home Assistant 2024.10 ou mais recente.

@@ -1,12 +1,12 @@
 /* AC Schedule Card - weekly on/off programs for a climate entity, stored in a schedule helper.
  * MIT License */
 (function () {
-const VERSION = '1.0.0';
+const VERSION = '1.0.1';
 if (customElements.get('ac-schedule-card')) return;
 
 const I18N = {
   en: {
-    title: 'SCHEDULE', days: 'DAYS', start: 'START', off_after: 'TURN OFF AFTER', temp: 'TEMPERATURE',
+    title: 'SCHEDULE', days: 'DAYS', start: 'START', off_after: 'DURATION', temp: 'TEMPERATURE',
     mode: 'MODE', fan: 'FAN', save: 'Save', cancel: 'Cancel', del: 'Delete', confirm: 'Confirm?', add: '+ Add program',
     paused: 'Paused', pick_day: 'Pick at least one day.', no_read: 'Could not read the schedule.',
     no_save: 'Could not save.', not_found: 'Schedule helper not found.', admin: 'Only an administrator can change the schedule.',
@@ -85,29 +85,29 @@ const morph = (a, b) => {
 /* Colours come from the theme: no background, border or radius is forced on ha-card. */
 const CSS = `<style>
 :host{display:block}
-.root{container-type:inline-size;padding:14px;--fg:var(--primary-text-color);--soft:color-mix(in srgb,var(--fg) 7%,transparent);--line:color-mix(in srgb,var(--fg) 12%,transparent)}
+.root{container-type:inline-size;padding:14px;color:var(--fg);--fg:var(--primary-text-color);--soft:color-mix(in srgb,var(--fg) 7%,transparent);--line:color-mix(in srgb,var(--fg) 12%,transparent);--r:min(var(--ha-card-border-radius,14px),14px);--ri:min(var(--ha-card-border-radius,12px),12px)}
 h4{margin:10px 0 7px;font-size:11px;font-weight:600;letter-spacing:1.2px;opacity:.65}
 .fans{display:flex;flex-wrap:wrap;gap:7px}
 .fan{padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--fg);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .fan.sel{background:var(--fg);color:var(--card-background-color,#fff)}
 .fan:disabled,.sw:disabled{opacity:.35;cursor:default}
-.prow{display:flex;align-items:center;gap:10px;padding:4px 12px 4px 4px;margin-bottom:7px;border-radius:14px;border:1px solid var(--line);background:var(--soft)}
+.prow{display:flex;align-items:center;gap:10px;padding:4px 12px 4px 4px;margin-bottom:7px;border-radius:var(--r);border:1px solid var(--line);background:var(--soft)}
 .pe{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:6px 8px;border:0;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
 .pe b{font-size:17px;font-variant-numeric:tabular-nums}.pe span{font-size:13px;font-weight:600}
 .pe small{display:block;font-size:11px;font-weight:400;opacity:.7;margin-top:1px}.prow.off .pe{opacity:.45}
 .sw{flex:0 0 auto;width:44px;height:26px;padding:0;border-radius:999px;border:1px solid var(--line);background:var(--soft);cursor:pointer;position:relative}
-.sw::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--fg);transition:transform .15s}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:color-mix(in srgb,var(--fg) 55%,transparent);transition:transform .15s}
 .sw[aria-checked=true]{background:var(--success-color,#4ade80)}.sw[aria-checked=true]::after{background:#fff;transform:translateX(18px)}
-.ped{padding:4px 12px 12px;border-radius:14px;border:1px solid var(--line);background:var(--soft)}
+.ped{padding:4px 12px 12px;border-radius:var(--r);border:1px solid var(--line);background:var(--soft)}
 .pdays{display:grid;grid-template-columns:repeat(7,minmax(0,36px));gap:6px}.pday{width:100%;aspect-ratio:1;padding:0}
-.p2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.p2>div{min-width:0}
-.p2 input,.p2 select,.pt{box-sizing:border-box;width:100%;height:38px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--fg);font:inherit;font-size:16px;min-width:0;margin:0;display:block}
+.p2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.p2>div{min-width:0}.p2 h4{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.p2 input,.p2 select,.pt{box-sizing:border-box;width:100%;height:38px;padding:0 10px;border-radius:var(--ri);border:1px solid var(--line);background:var(--soft);color:var(--fg);font:inherit;font-size:16px;min-width:0;margin:0;display:block}
 .p2 option{background:var(--card-background-color);color:var(--fg)}
 .pt{display:flex;align-items:center;justify-content:space-between;padding:0 3px}
-.pt button{width:32px;height:32px;border:0;border-radius:10px;background:var(--soft);color:var(--fg);font:inherit;font-size:18px;cursor:pointer}
+.pt button{width:32px;height:32px;border:0;border-radius:var(--ri);background:var(--soft);color:var(--fg);font:inherit;font-size:18px;cursor:pointer}
 .pact{display:flex;gap:7px;margin-top:14px}.pact .del{margin-left:auto;color:var(--error-color,#fda4af)}
 .perr{margin:8px 0 0;font-size:12px;color:var(--error-color,#fda4af)}.pnote{margin:0 0 8px;font-size:12px;color:var(--warning-color,#fde68a)}
-@container (max-width:420px){.p2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:420px){.p2{grid-template-columns:repeat(2,minmax(0,1fr))}.p2>div:last-child{grid-column:span 2}}
 </style>`;
 
 class AcScheduleCard extends HTMLElement {
@@ -131,6 +131,7 @@ class AcScheduleCard extends HTMLElement {
   }
 
   getCardSize() { return 3; }
+  getGridOptions() { return { columns: 12, min_columns: 6, rows: 'auto' }; }
 
   set hass(h) {
     this._hass = h;

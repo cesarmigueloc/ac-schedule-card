@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<!-- Demo with a mocked `hass`, used to test layouts and take the README screenshots.
+     Serve the repo root (python3 -m http.server) and open /docs/demo.html?theme=light&lang=en&edit=1&w=360 -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  body { margin: 0; padding: 16px; font-family: Roboto, "Segoe UI", system-ui, sans-serif; background: var(--primary-background-color); }
+  .dark { --primary-background-color: #111318; --card-background-color: #1c1f26; --primary-text-color: #e3e5ea; --ha-card-border-radius: 12px; color-scheme: dark; --warning-color: #ffa600; --error-color: #db4437; --success-color: #43a047; }
+  .light { --primary-background-color: #f0f2f5; --card-background-color: #fff; --primary-text-color: #212121; --ha-card-border-radius: 12px; --warning-color: #ffa600; --error-color: #db4437; --success-color: #43a047; }
+  #wrap { max-width: var(--w); }
+</style>
+</head>
+<body>
+<div id="wrap"></div>
+<script type="module">
+const q = new URLSearchParams(location.search);
+document.body.className = q.get('theme') || 'dark';
+document.getElementById('wrap').style.setProperty('--w', (q.get('w') || 480) + 'px');
+// stand-in for HA's ha-card, whose own styles live in its shadow root
+customElements.define('ha-card', class extends HTMLElement { connectedCallback() { Object.assign(this.style, { display: 'block',
+  background: 'var(--card-background-color)', borderRadius: 'var(--ha-card-border-radius)', boxShadow: '0 1px 3px rgba(0,0,0,.15)' }); } });
+await import('../dist/ac-schedule-card.js');
+
+const data = (p, ini, dur, modo, temp, vent, ativo = true) => ({ p, ini, dur, ativo, modo, temp, vent });
+const a = data('p1', '07:00', 60, 'heat', 21, 'auto'), b = data('p2', '22:30', 120, 'cool', 24, 'low', false);
+const blk = (from, to, d) => ({ from, to, data: d });
+let sc = { id: 'living_room_ac', name: 'Living room AC', icon: 'mdi:calendar-clock' };
+['monday', 'tuesday', 'wednesday', 'thursday', 'friday'].forEach(d => sc[d] = [blk('07:00:00', '08:00:00', a)]);
+['saturday', 'sunday'].forEach(d => sc[d] = []);
+sc.saturday.push(blk('22:30:00', '24:00:00', b));
+sc.sunday.push(blk('00:00:00', '00:30:00', b));
+
+const hass = {
+  locale: { language: q.get('lang') || 'en' },
+  states: {
+    'climate.living_room': { state: 'heat', attributes: { hvac_modes: ['off', 'heat', 'cool', 'dry', 'fan_only', 'auto'],
+      fan_modes: ['auto', 'low', 'medium', 'high'], min_temp: 16, max_temp: 30, target_temp_step: 0.5 } },
+    'schedule.living_room_ac': { state: 'off', last_updated: '1', attributes: {} },
+    'input_boolean.vacation': { state: q.get('paused') ? 'on' : 'off', attributes: {} },
+  },
+  async callWS(m) {
+    if (m.type === 'schedule/list') return [structuredClone(sc)];
+    if (m.type === 'schedule/update') { const { type, schedule_id, ...rest } = m; sc = Object.assign({ id: schedule_id }, rest); return structuredClone(sc); }
+    throw { code: 'not_found', message: 'mock' };
+  },
+};
+const el = document.createElement('ac-schedule-card');
+el.setConfig({ entity: 'climate.living_room', schedule: 'schedule.living_room_ac', pause_entities: ['input_boolean.vacation'] });
+document.getElementById('wrap').appendChild(el);
+el.hass = hass;
+await new Promise(r => setTimeout(r, 50));
+if (q.get('edit')) el.shadowRoot.querySelector(q.get('edit') === 'new' ? '[data-a=padd]' : '.pe').click();
+document.title = 'ready';
+</script>
+</body>
+</html>
