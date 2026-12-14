@@ -47,7 +47,7 @@ Para cada AC:
    [![Importar blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcesarmigueloc%2Fac-schedule-card%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fac_schedule.yaml)
 
    Ou importa à mão o URL `https://github.com/cesarmigueloc/ac-schedule-card/blob/main/blueprints/automation/ac_schedule.yaml`.
-4. **Card**:
+4. **Card**: no dashboard, **Editar → Adicionar cartão**, procura **AC Schedule Card** e escolhe o AC e o horário no editor visual. Também podes usar YAML:
 
 ```yaml
 type: custom:ac-schedule-card
