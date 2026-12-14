@@ -1,7 +1,7 @@
 /* AC Schedule Card - weekly on/off programs for a climate entity, stored in a schedule helper.
  * MIT License */
 (function () {
-const VERSION = '2.0.0';
+const VERSION = '2.0.1';
 if (customElements.get('ac-schedule-card')) return;
 
 const I18N = {
@@ -103,7 +103,7 @@ const CSS = `<style>
 h4{margin:10px 0 7px;text-transform:uppercase;font-size:11px;font-weight:600;letter-spacing:1.2px;opacity:.65}
 .fans{display:flex;flex-wrap:wrap;gap:7px}
 .fan{padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--fg);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
-.fan.sel{background:var(--fg);color:var(--card-background-color,#fff)}
+.fan.sel{background:var(--fg);color:var(--card-background-color,#fff);color:hsl(from var(--fg) h s calc((50 - l) * 100))}
 .fan:disabled,.sw:disabled{opacity:.35;cursor:default}
 .prow{display:flex;align-items:center;gap:10px;padding:4px 12px 4px 4px;margin-bottom:7px;border-radius:var(--r);border:1px solid var(--line);background:var(--soft)}
 .pe{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:6px 8px;border:0;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
@@ -115,13 +115,15 @@ h4{margin:10px 0 7px;text-transform:uppercase;font-size:11px;font-weight:600;let
 .ped{padding:4px 12px 12px;border-radius:var(--r);border:1px solid var(--line);background:var(--soft)}
 .pdays{display:grid;grid-template-columns:repeat(7,minmax(0,36px));gap:6px}.pday{width:100%;aspect-ratio:1;padding:0}
 .p2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.p2>div{min-width:0}.p2 h4{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.p2 input,.p2 select,.pt{box-sizing:border-box;width:100%;height:38px;padding:0 10px;border-radius:var(--ri);border:1px solid var(--line);background:var(--soft);color:var(--fg);font:inherit;font-size:16px;min-width:0;margin:0;display:block}
+.p2 input,.p2 select,.pt{box-sizing:border-box;width:100%;height:38px;padding:0 10px;border-radius:var(--ri);border:1px solid var(--line);background:var(--soft);color:var(--fg);font:inherit;font-size:16px;min-width:0;max-width:100%;margin:0;display:block;-webkit-appearance:none;appearance:none}
+.p2 input::-webkit-date-and-time-value{text-align:left;margin:0}
 .p2 option{background:var(--card-background-color);color:var(--fg)}
 .pt{display:flex;align-items:center;justify-content:space-between;padding:0 3px}
 .pt button{width:32px;height:32px;border:0;border-radius:var(--ri);background:var(--soft);color:var(--fg);font:inherit;font-size:18px;cursor:pointer}
 .pact{display:flex;gap:7px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.pact .del{margin-left:auto;color:var(--err)}
 .perr{margin:8px 0 0;font-size:12px;color:var(--err)}.pnote{margin:0 0 8px;font-size:12px;color:color-mix(in srgb,var(--warning-color,#ffa600) 70%,var(--fg))}
 @container (max-width:420px){.p2{grid-template-columns:repeat(2,minmax(0,1fr))}.p2>div:last-child{grid-column:span 2}}
+@container (max-width:280px){.p2{grid-template-columns:minmax(0,1fr)}.p2>div:last-child{grid-column:auto}}
 </style>`;
 
 class AcScheduleCard extends HTMLElement {
