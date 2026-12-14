@@ -1,0 +1,270 @@
+/* AC Schedule Card - weekly on/off programs for a climate entity, stored in a schedule helper.
+ * MIT License */
+(function () {
+const VERSION = '1.0.0';
+if (customElements.get('ac-schedule-card')) return;
+
+const I18N = {
+  en: {
+    title: 'SCHEDULE', days: 'DAYS', start: 'START', off_after: 'TURN OFF AFTER', temp: 'TEMPERATURE',
+    mode: 'MODE', fan: 'FAN', save: 'Save', cancel: 'Cancel', del: 'Delete', confirm: 'Confirm?', add: '+ Add program',
+    paused: 'Paused', pick_day: 'Pick at least one day.', no_read: 'Could not read the schedule.',
+    no_save: 'Could not save.', not_found: 'Schedule helper not found.', admin: 'Only an administrator can change the schedule.',
+    overlap: 'Overlaps another program', unavailable: 'Entity unavailable', start_time: 'Start time', duration: 'Duration',
+    lower: 'Lower', raise: 'Raise', program_at: 'Program at', every: 'Every day', weekdays: 'Mon to Fri', weekend: 'Weekend',
+    day_short: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], day_name: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    modes: { cool: 'Cool', heat: 'Heat', dry: 'Dry', fan_only: 'Fan', auto: 'Auto', heat_cool: 'Auto' },
+    fans: { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', diffuse: 'Diffuse', low_mid: 'Low-mid', mid_high: 'Mid-high' },
+  },
+  pt: {
+    title: 'PROGRAMAÇÃO', days: 'DIAS', start: 'INÍCIO', off_after: 'DESLIGA APÓS', temp: 'TEMPERATURA',
+    mode: 'MODO', fan: 'VELOCIDADE', save: 'Guardar', cancel: 'Cancelar', del: 'Apagar', confirm: 'Confirmar?', add: '+ Adicionar programa',
+    paused: 'Em pausa', pick_day: 'Escolhe pelo menos um dia.', no_read: 'Não consegui ler a programação.',
+    no_save: 'Não consegui guardar.', not_found: 'Horário não encontrado.', admin: 'Só um administrador pode mudar a programação.',
+    overlap: 'Sobrepõe-se a outro programa', unavailable: 'Entidade indisponível', start_time: 'Hora de início', duration: 'Duração',
+    lower: 'Baixar', raise: 'Subir', program_at: 'Programa das', every: 'Todos os dias', weekdays: 'Seg a Sex', weekend: 'Fim de semana',
+    day_short: ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'], day_name: ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'],
+    modes: { cool: 'Frio', heat: 'Calor', dry: 'Desumidificar', fan_only: 'Ventilar', auto: 'Auto', heat_cool: 'Auto' },
+    fans: { auto: 'Auto', low: 'Baixa', medium: 'Média', high: 'Alta', diffuse: 'Difusa', low_mid: 'Méd-baixa', mid_high: 'Méd-alta' },
+  },
+};
+const DAYS = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
+const DUR = [15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720];
+const PAUSE_STATES = ['on', 'armed_vacation'];
+const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const durT = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
+
+/* A program = all schedule blocks sharing data.p; a block after midnight is the previous day's continuation. */
+const progs = sc => {
+  const m = new Map();
+  DAYS.forEach((d, i) => (sc[d] || []).forEach(b => {
+    const x = b.data;
+    if (!x || !x.p) return;
+    if (!m.has(x.p)) m.set(x.p, Object.assign({}, x, { dias: Array(7).fill(false) }));
+    if (b.from.slice(0, 5) === x.ini) m.get(x.p).dias[i] = true;
+  }));
+  return [...m.values()].sort((a, b) => a.ini < b.ini ? -1 : 1);
+};
+/* Programs back to schedule blocks; blocks without data.p are kept untouched. Throws on overlap. */
+const blocks = (sc, list, overlapMsg, dayNames) => {
+  const out = DAYS.map(d => (sc[d] || []).filter(b => !b.data || !b.data.p));
+  list.forEach(g => {
+    const { dias, ...data } = g, s = Number(g.ini.slice(0, 2)) * 60 + Number(g.ini.slice(3, 5)), e = s + g.dur;
+    dias.forEach((on, i) => {
+      if (!on) return;
+      out[i].push({ from: hhmm(s) + ':00', to: hhmm(Math.min(e, 1440)) + ':00', data });
+      if (e > 1440) out[(i + 1) % 7].push({ from: '00:00:00', to: hhmm(e - 1440) + ':00', data });
+    });
+  });
+  const r = {};
+  out.forEach((l, i) => {
+    l.sort((a, b) => a.from < b.from ? -1 : 1);
+    for (let j = 1; j < l.length; j++) if (l[j].from < l[j - 1].to) throw new Error(overlapMsg + ' (' + dayNames[i] + ', ' + l[j].from.slice(0, 5) + ').');
+    r[DAYS[i]] = l;
+  });
+  return r;
+};
+
+/* Patch the DOM in place so focused inputs survive re-renders. */
+const morph = (a, b) => {
+  const A = [...a.childNodes], B = [...b.childNodes];
+  B.forEach((n, i) => {
+    const o = A[i];
+    if (!o) { a.appendChild(n); return; }
+    if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) { a.replaceChild(n, o); return; }
+    if (n.nodeType === 3) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
+    if (n.nodeType !== 1) return;
+    [...o.attributes].forEach(x => { if (!n.hasAttribute(x.name)) o.removeAttribute(x.name); });
+    [...n.attributes].forEach(x => { if (o.getAttribute(x.name) !== x.value) o.setAttribute(x.name, x.value); });
+    morph(o, n);
+  });
+  for (let i = B.length; i < A.length; i++) a.removeChild(A[i]);
+};
+
+/* Colours come from the theme: no background, border or radius is forced on ha-card. */
+const CSS = `<style>
+:host{display:block}
+.root{container-type:inline-size;padding:14px;--fg:var(--primary-text-color);--soft:color-mix(in srgb,var(--fg) 7%,transparent);--line:color-mix(in srgb,var(--fg) 12%,transparent)}
+h4{margin:10px 0 7px;font-size:11px;font-weight:600;letter-spacing:1.2px;opacity:.65}
+.fans{display:flex;flex-wrap:wrap;gap:7px}
+.fan{padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--fg);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
+.fan.sel{background:var(--fg);color:var(--card-background-color,#fff)}
+.fan:disabled,.sw:disabled{opacity:.35;cursor:default}
+.prow{display:flex;align-items:center;gap:10px;padding:4px 12px 4px 4px;margin-bottom:7px;border-radius:14px;border:1px solid var(--line);background:var(--soft)}
+.pe{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:6px 8px;border:0;background:none;color:var(--fg);font:inherit;text-align:left;cursor:pointer}
+.pe b{font-size:17px;font-variant-numeric:tabular-nums}.pe span{font-size:13px;font-weight:600}
+.pe small{display:block;font-size:11px;font-weight:400;opacity:.7;margin-top:1px}.prow.off .pe{opacity:.45}
+.sw{flex:0 0 auto;width:44px;height:26px;padding:0;border-radius:999px;border:1px solid var(--line);background:var(--soft);cursor:pointer;position:relative}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--fg);transition:transform .15s}
+.sw[aria-checked=true]{background:var(--success-color,#4ade80)}.sw[aria-checked=true]::after{background:#fff;transform:translateX(18px)}
+.ped{padding:4px 12px 12px;border-radius:14px;border:1px solid var(--line);background:var(--soft)}
+.pdays{display:grid;grid-template-columns:repeat(7,minmax(0,36px));gap:6px}.pday{width:100%;aspect-ratio:1;padding:0}
+.p2{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.p2>div{min-width:0}
+.p2 input,.p2 select,.pt{box-sizing:border-box;width:100%;height:38px;padding:0 10px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--fg);font:inherit;font-size:16px;min-width:0;margin:0;display:block}
+.p2 option{background:var(--card-background-color);color:var(--fg)}
+.pt{display:flex;align-items:center;justify-content:space-between;padding:0 3px}
+.pt button{width:32px;height:32px;border:0;border-radius:10px;background:var(--soft);color:var(--fg);font:inherit;font-size:18px;cursor:pointer}
+.pact{display:flex;gap:7px;margin-top:14px}.pact .del{margin-left:auto;color:var(--error-color,#fda4af)}
+.perr{margin:8px 0 0;font-size:12px;color:var(--error-color,#fda4af)}.pnote{margin:0 0 8px;font-size:12px;color:var(--warning-color,#fde68a)}
+@container (max-width:420px){.p2{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>`;
+
+class AcScheduleCard extends HTMLElement {
+  static getStubConfig() { return { entity: '', schedule: '' }; }
+
+  setConfig(c) {
+    if (!c || !c.entity || !c.schedule) throw new Error('Define entity and schedule');
+    this._cfg = Object.assign({ pause_entities: [] }, c);
+    this._sched = String(c.schedule).replace(/^schedule\./, '');
+    this._schedEnt = 'schedule.' + this._sched;
+    this._sig = '';
+    if (!this.shadowRoot) {
+      const r = this.attachShadow({ mode: 'open' });
+      r.addEventListener('click', e => this._click(e));
+      r.addEventListener('change', e => {
+        const k = e.target.dataset && e.target.dataset.p;
+        if (k && this._ed && e.target.value) this._ed[k] = k === 'dur' ? Number(e.target.value) : e.target.value;
+      });
+    }
+    if (this._hass) this.hass = this._hass;
+  }
+
+  getCardSize() { return 3; }
+
+  set hass(h) {
+    this._hass = h;
+    if (!this._cfg) return;
+    const sv = (h.states[this._schedEnt] || {}).last_updated;
+    if (sv !== this._sv || this._sc === undefined) { this._sv = sv; this._load(); }
+    const s = h.states[this._cfg.entity];
+    const sig = JSON.stringify([s && s.state, s && s.attributes.fan_modes, s && s.attributes.hvac_modes, this._paused(), h.locale && h.locale.language]);
+    if (sig !== this._sig) { this._sig = sig; this._render(); }
+  }
+
+  _t() { const l = (this._hass && this._hass.locale && this._hass.locale.language) || 'en'; return I18N[l.split('-')[0]] || I18N.en; }
+  _redraw() { this._sig = ''; if (this._hass) this.hass = this._hass; }
+  _paused() { return this._cfg.pause_entities.some(e => { const s = this._hass.states[e]; return s && PAUSE_STATES.includes(s.state); }); }
+
+  /* The websocket API needs the helper's storage id; it equals the object id unless the entity was renamed. */
+  async _find() {
+    const l = await this._hass.callWS({ type: 'schedule/list' });
+    let sc = l.find(x => x.id === this._sched);
+    if (!sc) {
+      try {
+        const e = await this._hass.callWS({ type: 'config/entity_registry/get', entity_id: this._schedEnt });
+        sc = l.find(x => x.id === e.unique_id);
+      } catch (e) { /* not in registry */ }
+    }
+    return sc;
+  }
+
+  async _load() {
+    this._sc = null;
+    try { this._sc = await this._find(); if (!this._sc) this._err = this._t().not_found; }
+    catch (e) { this._err = this._t().no_read; }
+    this._redraw();
+  }
+
+  async _save(fn) {
+    const t = this._t();
+    this._err = ''; this._busy = true; this._redraw();
+    try {
+      const sc = await this._find();
+      if (!sc) throw new Error(t.not_found);
+      const n = await this._hass.callWS(Object.assign({ type: 'schedule/update', schedule_id: sc.id, name: sc.name, icon: sc.icon }, blocks(sc, fn(progs(sc)), t.overlap, t.day_name)));
+      this._sc = n; this._ed = null;
+    } catch (e) {
+      this._err = e.code === 'unauthorized' ? t.admin : e.message || t.no_save;
+    }
+    this._busy = false; this._redraw();
+  }
+
+  _click(e) {
+    const b = e.target.closest && e.target.closest('[data-a]');
+    if (!b || b.disabled || this._busy) return;
+    const k = b.dataset.a, v = b.dataset.v, d = this._ed, t = this._t(), a = this._attrs();
+    if (k === 'padd') {
+      const modes = this._modes(a), hot = [9, 10, 11, 0, 1, 2, 3].includes(new Date().getMonth()), f = a.fan_modes || [];
+      const modo = modes.includes(hot ? 'heat' : 'cool') ? (hot ? 'heat' : 'cool') : modes[0];
+      this._ed = { p: 'p' + Date.now().toString(36), novo: true, ini: '07:00', dur: 60, ativo: true, modo,
+        temp: this._clamp(hot ? 21 : 24, a), vent: f.includes('auto') ? 'auto' : f[0], dias: [1, 1, 1, 1, 1, 0, 0].map(Boolean) };
+      this._err = '';
+    } else if (k === 'pedit') {
+      const g = this._sc && progs(this._sc).find(x => x.p === v);
+      if (g) this._ed = g;
+      this._err = '';
+    } else if (k === 'ptog') {
+      this._save(l => l.map(x => x.p === v ? Object.assign(x, { ativo: !x.ativo }) : x));
+      return;
+    } else if (!d) return;
+    else if (k === 'pday') d.dias[v] = !d.dias[v];
+    else if (k === 'pmodo') d.modo = v;
+    else if (k === 'ptemp') d.temp = this._clamp(d.temp + Number(v) * (a.target_temp_step || 1), a);
+    else if (k === 'pvent') d.vent = v;
+    else if (k === 'pcancel') { this._ed = null; this._err = ''; }
+    else if (k === 'pdel') { if (d.del) { this._save(l => l.filter(x => x.p !== d.p)); return; } d.del = true; }
+    else if (k === 'psave') {
+      if (!d.dias.some(Boolean)) this._err = t.pick_day;
+      else { const { novo, del, ...g } = d; this._save(l => l.filter(x => x.p !== g.p).concat(g)); return; }
+    }
+    this._redraw();
+  }
+
+  _attrs() { const s = this._hass && this._hass.states[this._cfg.entity]; return s ? s.attributes : {}; }
+  _modes(a) { return (a.hvac_modes || ['cool', 'heat']).filter(m => m !== 'off'); }
+  _clamp(v, a) { const lo = a.min_temp != null ? a.min_temp : 7, hi = a.max_temp != null ? a.max_temp : 35; return Math.max(lo, Math.min(hi, Math.round(v * 10) / 10)); }
+  _fmt(v) { return v == null ? '—' : (Math.round(v * 10) / 10).toLocaleString(this._hass.locale && this._hass.locale.language) + '°'; }
+  _daysT(d) {
+    const t = this._t(), s = d.map(x => x ? 1 : 0).join('');
+    return s === '1111111' ? t.every : s === '1111100' ? t.weekdays : s === '0000011' ? t.weekend : t.day_name.filter((x, i) => d[i]).join(', ');
+  }
+
+  _render() {
+    const r = this.shadowRoot, h = this._hass;
+    if (!h || !r) return;
+    const t = this._t(), s = h.states[this._cfg.entity];
+    this._paint('<div class="root">' + (s ? this._html(s.attributes, t) : '<p class="perr">' + t.unavailable + '</p>') + '</div>');
+  }
+
+  _html(a, t) {
+    const sc = this._sc, d = this._ed, er = this._err ? '<p class="perr" role="alert">' + esc(this._err) + '</p>' : '', dis = this._busy ? ' disabled' : '';
+    const mT = m => t.modes[m] || m, fT = f => t.fans[f] || t.fans[String(f).toLowerCase()] || f;
+    const h = '<h4>' + esc(this._cfg.title || t.title) + '</h4>' + (this._paused() ? '<p class="pnote">' + t.paused + '</p>' : '');
+    if (d) {
+      const chip = (k, v, x, on) => '<button class="fan' + (on ? ' sel' : '') + '" data-a="' + k + '" data-v="' + esc(v) + '" aria-pressed="' + !!on + '">' + esc(x) + '</button>';
+      const du = DUR.includes(d.dur) ? DUR : DUR.concat(d.dur).sort((x, y) => x - y);
+      return h + '<div class="ped"><h4>' + t.days + '</h4><div class="pdays">'
+        + DAYS.map((x, i) => '<button class="fan pday' + (d.dias[i] ? ' sel' : '') + '" data-a="pday" data-v="' + i + '" aria-label="' + t.day_name[i] + '" aria-pressed="' + d.dias[i] + '">' + t.day_short[i] + '</button>').join('')
+        + '</div><div class="p2"><div><h4>' + t.start + '</h4><input type="time" data-p="ini" aria-label="' + t.start_time + '" value="' + esc(d.ini) + '"></div>'
+        + '<div><h4>' + t.off_after + '</h4><select data-p="dur" aria-label="' + t.duration + '">' + du.map(m => '<option value="' + m + '">' + durT(m) + '</option>').join('') + '</select></div>'
+        + '<div><h4>' + t.temp + '</h4><div class="pt"><button data-a="ptemp" data-v="-1" aria-label="' + t.lower + '">−</button><b>' + this._fmt(d.temp) + '</b><button data-a="ptemp" data-v="1" aria-label="' + t.raise + '">+</button></div></div></div>'
+        + '<h4>' + t.mode + '</h4><div class="fans">' + this._modes(a).map(m => chip('pmodo', m, mT(m), d.modo === m)).join('') + '</div>'
+        + ((a.fan_modes || []).length ? '<h4>' + t.fan + '</h4><div class="fans">' + a.fan_modes.map(f => chip('pvent', f, fT(f), d.vent === f)).join('') + '</div>' : '')
+        + er + '<div class="pact"><button class="fan sel" data-a="psave"' + dis + '>' + t.save + '</button><button class="fan" data-a="pcancel"' + dis + '>' + t.cancel + '</button>'
+        + (d.novo ? '' : '<button class="fan del" data-a="pdel"' + dis + '>' + (d.del ? t.confirm : t.del) + '</button>') + '</div></div>';
+    }
+    return h + (sc ? progs(sc).map(g => '<div class="prow' + (g.ativo ? '' : ' off') + '"><button class="pe" data-a="pedit" data-v="' + esc(g.p) + '"><b>' + esc(g.ini) + '</b><span>'
+      + esc(mT(g.modo) + ' ' + this._fmt(g.temp) + (g.vent ? ' · ' + fT(g.vent) : '') + ' · ' + durT(g.dur)) + '<small>' + esc(this._daysT(g.dias)) + '</small></span></button>'
+      + '<button class="sw" role="switch" aria-checked="' + !!g.ativo + '" aria-label="' + t.program_at + ' ' + esc(g.ini) + '" data-a="ptog" data-v="' + esc(g.p) + '"' + dis + '></button></div>').join('') : '')
+      + er + (sc ? '<button class="fan" data-a="padd">' + t.add + '</button>' : '');
+  }
+
+  _paint(html) {
+    const r = this.shadowRoot, hc = r.querySelector('ha-card');
+    if (!hc) r.innerHTML = CSS + '<ha-card>' + html + '</ha-card>';
+    else { const tp = document.createElement('template'); tp.innerHTML = html; morph(hc, tp.content); }
+    if (this._ed) r.querySelectorAll('[data-p]').forEach(el => {
+      const v = String(this._ed[el.dataset.p]);
+      if (el.value !== v && (el.localName === 'select' || r.activeElement !== el)) el.value = v;
+    });
+  }
+}
+
+customElements.define('ac-schedule-card', AcScheduleCard);
+window.customCards = window.customCards || [];
+window.customCards.push({ type: 'ac-schedule-card', name: 'AC Schedule Card', description: 'Weekly programs for a climate entity, stored in a schedule helper.' });
+console.info('%c AC-SCHEDULE-CARD %c ' + VERSION + ' ', 'background:#38bdf8;color:#000', '');
+/* exposed for tests only */
+AcScheduleCard._progs = progs; AcScheduleCard._blocks = blocks;
+})();

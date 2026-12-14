@@ -1,0 +1,208 @@
+blueprint:
+  name: AC Schedule
+  description: >-
+    Runs the programs edited with AC Schedule Card for one climate entity.
+    When a program block of the schedule helper starts, it sets the HVAC mode,
+    temperature and fan mode stored in the block (up to 3 attempts) and starts
+    the timer for the program's duration. When the timer finishes it turns the
+    AC off (up to 5 attempts). Create one automation from this blueprint per AC.
+  domain: automation
+  source_url: https://github.com/OWNER/ac-schedule-card/blob/main/blueprints/automation/ac_schedule.yaml
+  input:
+    schedule:
+      name: Schedule helper
+      description: The schedule helper used by the card for this AC.
+      selector:
+        entity:
+          filter:
+            domain: schedule
+    climate:
+      name: Air conditioner
+      selector:
+        entity:
+          filter:
+            domain: climate
+    timer:
+      name: Program timer
+      description: >-
+        A timer helper for this AC only, with "Restore" turned on.
+        It holds the remaining time of the running program.
+      selector:
+        entity:
+          filter:
+            domain: timer
+    pause_conditions:
+      name: Pause conditions (optional)
+      description: >-
+        If any of these conditions is true, programs do not turn the AC on
+        (for example a vacation mode boolean, or an alarm armed in vacation mode).
+      default: []
+      selector:
+        condition: {}
+    on_failure:
+      name: Failure actions (optional)
+      description: >-
+        Runs when the AC did not confirm the programmed settings, or did not
+        turn off. The variable `message` holds a short description.
+      default: []
+      selector:
+        action: {}
+
+mode: parallel
+max: 10
+
+variables:
+  h: !input schedule
+  ac: !input climate
+  tm: !input timer
+
+triggers:
+  - trigger: state
+    entity_id: !input schedule
+    id: horario
+  - trigger: homeassistant
+    event: start
+    id: arranque
+  - trigger: event
+    event_type: timer.finished
+    event_data:
+      entity_id: !input timer
+    id: fim
+  - trigger: state
+    entity_id: !input climate
+    to: "off"
+    not_from: [unavailable, unknown]
+    id: desligado
+
+conditions:
+  - alias: On schedule changes, only react when the running program changes
+    condition: template
+    value_template: >-
+      {% macro p(s) %}{{ s.attributes.get('p', '') if s.state == 'on' and s.attributes.get('ativo') else '' }}{% endmacro %}
+      {% if trigger.id != 'horario' %}true
+      {% elif trigger.from_state is none or trigger.to_state is none
+         or trigger.from_state.state not in ['on', 'off'] or trigger.to_state.state not in ['on', 'off'] %}false
+      {% else %}{{ p(trigger.from_state) != p(trigger.to_state) }}{% endif %}
+
+actions:
+  - choose:
+      - alias: AC turned off by hand - cancel the program timer
+        conditions:
+          - condition: trigger
+            id: desligado
+        sequence:
+          - action: timer.cancel
+            target:
+              entity_id: "{{ tm }}"
+
+      - alias: Program ended - turn the AC off
+        conditions:
+          - condition: trigger
+            id: fim
+        sequence:
+          - alias: Up to 5 attempts, 1 minute apart
+            repeat:
+              sequence:
+                - action: climate.turn_off
+                  target:
+                    entity_id: "{{ ac }}"
+                  continue_on_error: true
+                - wait_template: "{{ is_state(ac, 'off') }}"
+                  timeout: "00:01:00"
+                  continue_on_timeout: true
+              until:
+                - condition: template
+                  value_template: "{{ is_state(ac, 'off') or is_state(tm, 'active') or repeat.index >= 5 }}"
+          - if:
+              - condition: template
+                value_template: "{{ not is_state(ac, 'off') and not is_state(tm, 'active') }}"
+            then:
+              - variables:
+                  message: "{{ state_attr(ac, 'friendly_name') }}: the program ended, but the AC did not confirm it turned off."
+              - sequence: !input on_failure
+
+      - alias: Program block ended or was turned off in the card - end the timer
+        conditions:
+          - condition: template
+            value_template: "{{ not (is_state(h, 'on') and state_attr(h, 'ativo') == true) }}"
+        sequence:
+          - if:
+              - condition: template
+                value_template: "{{ trigger.id == 'horario' and is_state(tm, 'active') }}"
+            then:
+              - action: timer.finish
+                target:
+                  entity_id: "{{ tm }}"
+
+      - alias: Program started - turn the AC on
+        conditions:
+          - condition: not
+            conditions: !input pause_conditions
+        sequence:
+          - variables:
+              modo: "{{ state_attr(h, 'modo') }}"
+              temp: "{{ state_attr(h, 'temp') }}"
+              vent: "{{ state_attr(h, 'vent') }}"
+              passou: >-
+                {% set i = today_at(state_attr(h, 'ini')) %}
+                {% if i > now() + timedelta(seconds=5) %}{% set i = i - timedelta(days=1) %}{% endif %}
+                {{ (now() - i).total_seconds() | int }}
+              dur: "{{ state_attr(h, 'dur') | int * 60 }}"
+          - alias: After a restart, only resume programs that started less than 15 minutes ago
+            condition: template
+            value_template: "{{ trigger.id == 'horario' or (is_state(tm, 'idle') and passou < 900) }}"
+          - alias: 10 s of slack, so back-to-back programs do not turn the AC off in between
+            action: timer.start
+            target:
+              entity_id: "{{ tm }}"
+            data:
+              duration: "{{ [dur - passou + 10, 10] | max }}"
+          - repeat:
+              sequence:
+                - action: climate.set_hvac_mode
+                  target:
+                    entity_id: "{{ ac }}"
+                  data:
+                    hvac_mode: "{{ modo }}"
+                  continue_on_error: true
+                - wait_template: "{{ is_state(ac, modo) }}"
+                  timeout: "00:00:30"
+                  continue_on_timeout: true
+                - action: climate.set_temperature
+                  target:
+                    entity_id: "{{ ac }}"
+                  data:
+                    temperature: "{{ temp }}"
+                  continue_on_error: true
+                - if:
+                    - condition: template
+                      value_template: "{{ vent not in [none, ''] }}"
+                  then:
+                    - delay:
+                        seconds: 3
+                    - action: climate.set_fan_mode
+                      target:
+                        entity_id: "{{ ac }}"
+                      data:
+                        fan_mode: "{{ vent }}"
+                      continue_on_error: true
+                - wait_template: >-
+                    {{ is_state(ac, modo) and state_attr(ac, 'temperature') | float(0) == temp | float
+                       and (not vent or state_attr(ac, 'fan_mode') == vent) }}
+                  timeout: "00:00:45"
+                  continue_on_timeout: true
+              until:
+                - condition: template
+                  value_template: >-
+                    {{ (is_state(ac, modo) and state_attr(ac, 'temperature') | float(0) == temp | float
+                        and (not vent or state_attr(ac, 'fan_mode') == vent))
+                       or not is_state(tm, 'active') or repeat.index >= 3 }}
+          - if:
+              - condition: template
+                value_template: >-
+                  {{ is_state(tm, 'active') and not (is_state(ac, modo) and state_attr(ac, 'temperature') | float(0) == temp | float
+                     and (not vent or state_attr(ac, 'fan_mode') == vent)) }}
+            then:
+              - variables:
+                  message: "{{ state_attr(ac, 'friendly_name') }}: did not confirm the programmed mode, temperature or fan speed."
+              - sequence: !input on_failure
