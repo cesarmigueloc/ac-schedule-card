@@ -113,7 +113,7 @@ h4{margin:10px 0 7px;text-transform:uppercase;font-size:11px;font-weight:600;let
 .p2 option{background:var(--card-background-color);color:var(--fg)}
 .pt{display:flex;align-items:center;justify-content:space-between;padding:0 3px}
 .pt button{width:32px;height:32px;border:0;border-radius:var(--ri);background:var(--soft);color:var(--fg);font:inherit;font-size:18px;cursor:pointer}
-.pact{display:flex;gap:7px;margin-top:14px}.pact .del{margin-left:auto;color:var(--err)}
+.pact{display:flex;gap:7px;margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.pact .del{margin-left:auto;color:var(--err)}
 .perr{margin:8px 0 0;font-size:12px;color:var(--err)}.pnote{margin:0 0 8px;font-size:12px;color:color-mix(in srgb,var(--warning-color,#ffa600) 70%,var(--fg))}
 @container (max-width:420px){.p2{grid-template-columns:repeat(2,minmax(0,1fr))}.p2>div:last-child{grid-column:span 2}}
 </style>`;
