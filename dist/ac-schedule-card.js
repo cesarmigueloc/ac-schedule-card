@@ -1,7 +1,7 @@
 /* AC Schedule Card - weekly on/off programs for a climate entity, stored in a schedule helper.
  * MIT License */
 (function () {
-const VERSION = '1.2.0';
+const VERSION = '1.3.0';
 if (customElements.get('ac-schedule-card')) return;
 
 const I18N = {
