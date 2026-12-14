@@ -7,7 +7,7 @@ blueprint:
     the timer for the program's duration. When the timer finishes it turns the
     AC off (up to 5 attempts). Create one automation from this blueprint per AC.
   domain: automation
-  source_url: https://github.com/OWNER/ac-schedule-card/blob/main/blueprints/automation/ac_schedule.yaml
+  source_url: https://github.com/cesarmigueloc/ac-schedule-card/blob/main/blueprints/automation/ac_schedule.yaml
   input:
     schedule:
       name: Schedule helper

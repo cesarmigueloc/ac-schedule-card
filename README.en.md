@@ -35,9 +35,9 @@ For each AC:
 2. **Timer**: in **Helpers → Timer**, create a timer with **Restore** on, for example "AC Living program".
 3. **Automation**: import the blueprint, create an automation from it, and pick the schedule, the AC and the timer.
 
-   [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FOWNER%2Fac-schedule-card%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fac_schedule.yaml)
+   [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fcesarmigueloc%2Fac-schedule-card%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fac_schedule.yaml)
 
-   Or import this URL by hand: `https://github.com/OWNER/ac-schedule-card/blob/main/blueprints/automation/ac_schedule.yaml`.
+   Or import this URL by hand: `https://github.com/cesarmigueloc/ac-schedule-card/blob/main/blueprints/automation/ac_schedule.yaml`.
 4. **Card**:
 
 ```yaml
