@@ -1,7 +1,7 @@
 /* AC Schedule Card - weekly on/off programs for a climate entity, stored in a schedule helper.
  * MIT License */
 (function () {
-const VERSION = '1.0.1';
+const VERSION = '1.0.2';
 if (customElements.get('ac-schedule-card')) return;
 
 const I18N = {
@@ -85,8 +85,8 @@ const morph = (a, b) => {
 /* Colours come from the theme: no background, border or radius is forced on ha-card. */
 const CSS = `<style>
 :host{display:block}
-.root{container-type:inline-size;padding:14px;color:var(--fg);--fg:var(--primary-text-color);--soft:color-mix(in srgb,var(--fg) 7%,transparent);--line:color-mix(in srgb,var(--fg) 12%,transparent);--r:min(var(--ha-card-border-radius,14px),14px);--ri:min(var(--ha-card-border-radius,12px),12px)}
-h4{margin:10px 0 7px;font-size:11px;font-weight:600;letter-spacing:1.2px;opacity:.65}
+.root{container-type:inline-size;padding:14px;color:var(--fg);--fg:var(--primary-text-color);--soft:color-mix(in srgb,var(--fg) 7%,transparent);--line:color-mix(in srgb,var(--fg) 12%,transparent);--r:min(var(--ha-card-border-radius,14px),14px);--ri:min(var(--ha-card-border-radius,12px),12px);--err:color-mix(in srgb,var(--error-color,#db4437) 55%,var(--fg))}
+h4{margin:10px 0 7px;text-transform:uppercase;font-size:11px;font-weight:600;letter-spacing:1.2px;opacity:.65}
 .fans{display:flex;flex-wrap:wrap;gap:7px}
 .fan{padding:7px 13px;border-radius:999px;border:1px solid var(--line);background:var(--soft);color:var(--fg);font:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .fan.sel{background:var(--fg);color:var(--card-background-color,#fff)}
@@ -105,8 +105,8 @@ h4{margin:10px 0 7px;font-size:11px;font-weight:600;letter-spacing:1.2px;opacity
 .p2 option{background:var(--card-background-color);color:var(--fg)}
 .pt{display:flex;align-items:center;justify-content:space-between;padding:0 3px}
 .pt button{width:32px;height:32px;border:0;border-radius:var(--ri);background:var(--soft);color:var(--fg);font:inherit;font-size:18px;cursor:pointer}
-.pact{display:flex;gap:7px;margin-top:14px}.pact .del{margin-left:auto;color:var(--error-color,#fda4af)}
-.perr{margin:8px 0 0;font-size:12px;color:var(--error-color,#fda4af)}.pnote{margin:0 0 8px;font-size:12px;color:var(--warning-color,#fde68a)}
+.pact{display:flex;gap:7px;margin-top:14px}.pact .del{margin-left:auto;color:var(--err)}
+.perr{margin:8px 0 0;font-size:12px;color:var(--err)}.pnote{margin:0 0 8px;font-size:12px;color:color-mix(in srgb,var(--warning-color,#ffa600) 70%,var(--fg))}
 @container (max-width:420px){.p2{grid-template-columns:repeat(2,minmax(0,1fr))}.p2>div:last-child{grid-column:span 2}}
 </style>`;
 
@@ -131,6 +131,15 @@ class AcScheduleCard extends HTMLElement {
   }
 
   getCardSize() { return 3; }
+
+  /* HA only pushes a schedule entity update when its state or next event changes, so other cards
+     on the page are told after a save, and a card re-reads the schedule whenever it is shown again. */
+  connectedCallback() {
+    this._onSaved = e => { if (e.detail === this._schedEnt && e._from !== this) this._load(); };
+    window.addEventListener('ac-schedule-card-saved', this._onSaved);
+    if (this._hass && this._cfg) this._load();
+  }
+  disconnectedCallback() { window.removeEventListener('ac-schedule-card-saved', this._onSaved); }
   getGridOptions() { return { columns: 12, min_columns: 6, rows: 'auto' }; }
 
   set hass(h) {
@@ -175,6 +184,7 @@ class AcScheduleCard extends HTMLElement {
       if (!sc) throw new Error(t.not_found);
       const n = await this._hass.callWS(Object.assign({ type: 'schedule/update', schedule_id: sc.id, name: sc.name, icon: sc.icon }, blocks(sc, fn(progs(sc)), t.overlap, t.day_name)));
       this._sc = n; this._ed = null;
+      window.dispatchEvent(Object.assign(new CustomEvent('ac-schedule-card-saved', { detail: this._schedEnt }), { _from: this }));
     } catch (e) {
       this._err = e.code === 'unauthorized' ? t.admin : e.message || t.no_save;
     }
