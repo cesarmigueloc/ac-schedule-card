@@ -1,10 +1,10 @@
 // Run: node test/progs.test.mjs - round-trip and overlap checks for the schedule <-> program mapping.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-let Card;
+let Card, Timer;
 globalThis.HTMLElement = class {};
 globalThis.window = globalThis;
-globalThis.customElements = { get: () => undefined, define: (n, c) => { if (n === 'ac-schedule-card') Card = c; } };
+globalThis.customElements = { get: () => undefined, define: (n, c) => { if (n === 'ac-schedule-card') Card = c; if (n === 'ac-timer-card') Timer = c; } };
 console.info = () => {};
 new Function(readFileSync(new URL('../dist/ac-schedule-card.js', import.meta.url), 'utf8'))();
 const { _progs: progs, _blocks: blocks } = Card;
@@ -26,4 +26,10 @@ const [lg] = progs(legacy);
 assert.deepEqual(lg, { id: 'b', start: '08:00', duration: 60, enabled: false, mode: 'cool', temp: 24, fan: 'low', days: [false, true, false, false, false, false, false] });
 assert.deepEqual(blocks(legacy, [lg], 'Overlap', names).tuesday[0].data, { id: 'b', start: '08:00', duration: 60, enabled: false, mode: 'cool', temp: 24, fan: 'low' });
 assert.deepEqual(blocks(legacy, [], 'Overlap', names).tuesday, []); // legacy blocks count as managed: deleting the program removes them
+
+// timer helpers: "H:MM:SS" attribute to seconds, seconds to countdown text
+assert.equal(Timer._secs('0:15:00'), 900);
+assert.equal(Timer._secs('1:00:05'), 3605);
+assert.equal(Timer._clock(905), '15:05');
+assert.equal(Timer._clock(3605), '1:00:05');
 console.log('ok');

@@ -5,6 +5,7 @@ A Lovelace card for weekly programs on an air conditioner (`climate`). Each prog
 - Each program has a switch to turn it on or off without deleting it.
 - Programs can run past midnight. Overlapping programs are rejected.
 - Programs can pause in vacation mode (in the blueprint; the card can show a notice too).
+- A second card in the same file, **AC Timer Card**, runs the AC for 15, 30 or 60 minutes and then turns it off. See [AC Timer Card](#ac-timer-card).
 - Colours come from your theme, and no background, border or radius is forced on `ha-card`, so card-mod works.
 - The interface follows the user's Home Assistant language: English, with a Portuguese translation.
 
@@ -79,6 +80,27 @@ Behaviour:
 - If you turn the AC off by hand, the timer is cancelled.
 - If you turn a program off in the card while it is running, the AC turns off at once.
 - After Home Assistant restarts, it only resumes programs that started less than 15 minutes ago.
+
+## AC Timer Card
+
+A separate card, `custom:ac-timer-card`, in the same file as the schedule card. HACS installs both, and both appear in the card picker. It shows a countdown and one button per duration. A button turns the AC on if it is off and starts the timer. **Cancel** stops the timer and leaves the AC on.
+
+The card does not turn the AC off. The blueprint does, when the timer finishes, so it works with the browser closed. Use the same timer the blueprint uses for this AC. You can create the automation even if you use no programs: pick an empty schedule helper.
+
+The timer is shared with the programs. A running program shows its remaining time in this card, and a button press replaces it.
+
+```yaml
+type: custom:ac-timer-card
+entity: climate.living_room
+timer: timer.ac_living_program
+```
+
+| Option | Required | Description |
+|---|---|---|
+| `entity` | yes | The `climate` entity. |
+| `timer` | yes | The `timer` helper the blueprint uses for this AC. |
+| `durations` | no | Button durations in minutes (default `[15, 30, 60]`). YAML only. |
+| `title` | no | Section title (default "TIMER"). |
 
 ## Data format
 

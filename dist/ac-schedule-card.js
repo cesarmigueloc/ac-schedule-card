@@ -1,7 +1,7 @@
 /* AC Schedule Card - weekly on/off programs for a climate entity, stored in a schedule helper.
  * MIT License */
 (function () {
-const VERSION = '2.0.2';
+const VERSION = '2.1.0';
 if (customElements.get('ac-schedule-card')) return;
 
 const I18N = {
@@ -20,6 +20,8 @@ const I18N = {
     day_short: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], day_name: ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
     modes: { cool: 'Cool', heat: 'Heat', dry: 'Dry', fan_only: 'Fan', auto: 'Auto', heat_cool: 'Auto' },
     fans: { auto: 'Auto', low: 'Low', medium: 'Medium', high: 'High', diffuse: 'Diffuse', low_mid: 'Low-mid', mid_high: 'Mid-high' },
+    timer: 'TIMER', f_timer: 'Timer helper', h_timer: 'The timer the AC Schedule blueprint uses for this AC. The blueprint turns the AC off when it finishes.',
+    timer_setup: 'Pick an air conditioner and a timer helper in the card editor.', run_for: 'Run for', cancel_timer: 'Cancel timer', no_start: 'Could not start the timer.',
   },
   pt: {
     title: 'PROGRAMAÇÃO', days: 'DIAS', start: 'INÍCIO', off_after: 'DESLIGA APÓS', temp: 'TEMPERATURA',
@@ -36,6 +38,8 @@ const I18N = {
     day_short: ['S', 'T', 'Q', 'Q', 'S', 'S', 'D'], day_name: ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'],
     modes: { cool: 'Frio', heat: 'Calor', dry: 'Desumidificar', fan_only: 'Ventilar', auto: 'Auto', heat_cool: 'Auto' },
     fans: { auto: 'Auto', low: 'Baixa', medium: 'Média', high: 'Alta', diffuse: 'Difusa', low_mid: 'Méd-baixa', mid_high: 'Méd-alta' },
+    timer: 'TEMPORIZADOR', f_timer: 'Temporizador', h_timer: 'O temporizador que o blueprint AC Schedule usa para este AC. O blueprint desliga o AC quando ele termina.',
+    timer_setup: 'Escolhe um ar condicionado e um temporizador no editor do card.', run_for: 'Ligar durante', cancel_timer: 'Cancelar temporizador', no_start: 'Não consegui iniciar o temporizador.',
   },
 };
 const lang = h => I18N[((h && h.locale && h.locale.language) || 'en').split('-')[0]] || I18N.en;
@@ -44,6 +48,9 @@ const DUR = [15, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720];
 const PAUSE_STATES = ['on', 'armed_vacation'];
 const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+/* "H:MM:SS" (timer attributes) to seconds. */
+const secs = v => String(v || '').split(':').reduce((a, x) => a * 60 + Number(x || 0), 0);
+const clock = n => { const p = v => String(v).padStart(2, '0'); return (n >= 3600 ? Math.floor(n / 3600) + ':' : '') + p(Math.floor(n % 3600 / 60)) + ':' + p(n % 60); };
 const durT = m => m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : '');
 
 /* Block data written before v2.0.0 used other key names; they are read and rewritten on the next save. */
@@ -312,6 +319,105 @@ class AcScheduleCard extends HTMLElement {
   }
 }
 
+/* Timer card: run the AC for a fixed time. It turns the AC on if it is off and starts the timer helper;
+   the AC Schedule blueprint turns the AC off when the timer finishes, so the browser can be closed. */
+class AcTimerCard extends HTMLElement {
+  static getStubConfig(hass) {
+    const ids = Object.keys((hass && hass.states) || {});
+    return { entity: ids.find(e => e.startsWith('climate.')) || '', timer: ids.find(e => e.startsWith('timer.')) || '' };
+  }
+  static getConfigElement() { return document.createElement('ac-timer-card-editor'); }
+  static _form(t) {
+    const labels = { entity: t.f_entity, timer: t.f_timer, title: t.f_title };
+    return {
+      schema: [
+        { name: 'entity', required: true, selector: { entity: { filter: { domain: 'climate' } } } },
+        { name: 'timer', required: true, selector: { entity: { filter: { domain: 'timer' } } } },
+        { name: 'title', selector: { text: {} } },
+      ],
+      computeLabel: x => labels[x.name],
+      computeHelper: x => x.name === 'timer' ? t.h_timer : undefined,
+    };
+  }
+
+  setConfig(c) {
+    if (!c) throw new Error('Invalid configuration');
+    const d = [].concat(c.durations || [15, 30, 60]).map(Number).filter(m => m > 0);
+    if (!d.length) throw new Error('durations must list minutes, for example [15, 30, 60]');
+    this._cfg = Object.assign({}, c, { durations: d });
+    this._sig = '';
+    if (!this.shadowRoot) {
+      this.attachShadow({ mode: 'open' }).addEventListener('click', e => this._click(e));
+    }
+    if (this._hass) this.hass = this._hass;
+  }
+  getCardSize() { return 2; }
+  getGridOptions() { return { columns: 12, min_columns: 6, rows: 'auto' }; }
+  connectedCallback() { this._iv = setInterval(() => this._tick(), 1000); }
+  disconnectedCallback() { clearInterval(this._iv); }
+
+  set hass(h) {
+    this._hass = h;
+    if (!this._cfg) return;
+    const s = h.states[this._cfg.entity], tm = h.states[this._cfg.timer];
+    const sig = JSON.stringify([s && s.state, tm && tm.state, tm && tm.attributes, this._err, h.locale && h.locale.language]);
+    if (sig !== this._sig) { this._sig = sig; this._render(); }
+  }
+
+  _left() {
+    const tm = this._hass.states[this._cfg.timer];
+    if (!tm || tm.state === 'idle') return '';
+    return clock(tm.state === 'active' ? Math.max(0, Math.ceil((Date.parse(tm.attributes.finishes_at) - Date.now()) / 1000)) : secs(tm.attributes.remaining));
+  }
+  _tick() { const el = this.shadowRoot && this.shadowRoot.querySelector('.tl'); if (el && this._hass) el.textContent = this._left(); }
+
+  async _click(e) {
+    const b = e.target.closest && e.target.closest('[data-a]');
+    if (!b || b.disabled) return;
+    const h = this._hass, c = this._cfg, t = lang(h);
+    this._err = '';
+    try {
+      if (b.dataset.a === 'tcancel') await h.callService('timer', 'cancel', { entity_id: c.timer });
+      else {
+        if ((h.states[c.entity] || {}).state === 'off') await h.callService('climate', 'turn_on', { entity_id: c.entity });
+        await h.callService('timer', 'start', { entity_id: c.timer, duration: Number(b.dataset.v) * 60 });
+      }
+    } catch (x) { this._err = x.code === 'unauthorized' ? t.admin : x.message || t.no_start; }
+    this._sig = ''; this.hass = h;
+  }
+
+  _render() {
+    const r = this.shadowRoot, h = this._hass;
+    if (!h || !r) return;
+    const t = lang(h), c = this._cfg, s = h.states[c.entity], tm = h.states[c.timer];
+    let body;
+    if (!c.entity || !c.timer) body = '<p class="pnote">' + t.timer_setup + '</p>';
+    else if (!s || !tm || s.state === 'unavailable') body = '<p class="perr">' + t.unavailable + '</p>';
+    else {
+      const run = tm.state !== 'idle', cur = run && secs(tm.attributes.duration);
+      body = '<h4>' + esc(c.title || t.timer) + ' <span class="tl">' + this._left() + '</span></h4><div class="fans">'
+        + c.durations.map(m => '<button class="fan' + (cur === m * 60 ? ' sel' : '') + '" data-a="tstart" data-v="' + m + '" aria-label="' + t.run_for + ' ' + durT(m) + '" aria-pressed="' + (cur === m * 60) + '">' + durT(m) + '</button>').join('')
+        + (run ? '<button class="fan" data-a="tcancel" aria-label="' + t.cancel_timer + '">' + t.cancel + '</button>' : '') + '</div>'
+        + (this._err ? '<p class="perr" role="alert">' + esc(this._err) + '</p>' : '');
+    }
+    r.innerHTML = CSS + '<ha-card><div class="root">' + body + '</div></ha-card>';
+  }
+}
+
+class AcTimerCardEditor extends HTMLElement {
+  setConfig(c) { this._cfg = c; this._draw(); }
+  set hass(h) { this._hass = h; this._draw(); }
+  _draw() {
+    if (!this._hass || !this._cfg) return;
+    if (!this._f) {
+      this._f = document.createElement('ha-form');
+      this._f.addEventListener('value-changed', e => this.dispatchEvent(new CustomEvent('config-changed', { detail: { config: e.detail.value }, bubbles: true, composed: true })));
+      this.append(this._f);
+    }
+    Object.assign(this._f, { hass: this._hass, data: this._cfg }, AcTimerCard._form(lang(this._hass)));
+  }
+}
+
 /* Visual editor: the schema form, plus a button that lets an admin create the schedule helper and fill it in. */
 class AcScheduleCardEditor extends HTMLElement {
   setConfig(c) { this._cfg = c; this._draw(); }
@@ -365,10 +471,14 @@ class AcScheduleCardEditor extends HTMLElement {
 
 customElements.define('ac-schedule-card', AcScheduleCard);
 customElements.define('ac-schedule-card-editor', AcScheduleCardEditor);
+customElements.define('ac-timer-card', AcTimerCard);
+customElements.define('ac-timer-card-editor', AcTimerCardEditor);
 window.customCards = window.customCards || [];
 window.customCards.push({ type: 'ac-schedule-card', name: 'AC Schedule Card', description: 'Weekly programs for a climate entity, stored in a schedule helper.',
-  preview: true, documentationURL: 'https://github.com/cesarmigueloc/ac-schedule-card' });
+  preview: true, documentationURL: 'https://github.com/cesarmigueloc/ac-schedule-card' },
+  { type: 'ac-timer-card', name: 'AC Timer Card', description: 'Run a climate entity for 15, 30 or 60 minutes, then turn it off.',
+  preview: true, documentationURL: 'https://github.com/cesarmigueloc/ac-schedule-card#ac-timer-card' });
 console.info('%c AC-SCHEDULE-CARD %c ' + VERSION + ' ', 'background:#38bdf8;color:#000', '');
 /* exposed for tests only */
-AcScheduleCard._progs = progs; AcScheduleCard._blocks = blocks;
+AcScheduleCard._progs = progs; AcScheduleCard._blocks = blocks; AcTimerCard._secs = secs; AcTimerCard._clock = clock;
 })();
