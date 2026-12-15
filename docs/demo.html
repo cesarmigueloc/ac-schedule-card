@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!-- Demo with a mocked `hass`, used to test layouts and take the README screenshots.
-     Serve the repo root (python3 -m http.server) and open /docs/demo.html?theme=light&lang=en&edit=1&w=360 -->
+     Serve the repo root (python3 -m http.server) and open /docs/demo.html?theme=light&lang=en&edit=1&w=360
+     Timer card: ?card=timer, plus &run=1 for a running timer -->
 <html>
 <head>
 <meta charset="utf-8">
@@ -32,12 +33,15 @@ let sc = { id: 'living_room_ac', name: 'Living room AC', icon: 'mdi:calendar-clo
 sc.saturday.push(blk('22:30:00', '24:00:00', b));
 sc.sunday.push(blk('00:00:00', '00:30:00', b));
 
+const timer = q.get('run') ? { state: 'active', attributes: { duration: '0:30:00', finishes_at: new Date(Date.now() + 1458e3).toISOString() } }
+  : { state: 'idle', attributes: { duration: '0:30:00' } };
 const hass = {
   locale: { language: q.get('lang') || 'en' },
   states: {
     'climate.living_room': { state: 'heat', attributes: { hvac_modes: ['off', 'heat', 'cool', 'dry', 'fan_only', 'auto'],
       fan_modes: ['auto', 'low', 'medium', 'high'], min_temp: 16, max_temp: 30, target_temp_step: 0.5 } },
     'schedule.living_room_ac': { state: 'off', last_updated: '1', attributes: {} },
+    'timer.ac_living_program': timer,
     'input_boolean.vacation': { state: q.get('paused') ? 'on' : 'off', attributes: {} },
   },
   async callWS(m) {
@@ -46,8 +50,9 @@ const hass = {
     throw { code: 'not_found', message: 'mock' };
   },
 };
-const el = document.createElement('ac-schedule-card');
-el.setConfig({ entity: 'climate.living_room', schedule: 'schedule.living_room_ac', pause_entities: ['input_boolean.vacation'] });
+const isTimer = q.get('card') === 'timer';
+const el = document.createElement(isTimer ? 'ac-timer-card' : 'ac-schedule-card');
+el.setConfig(isTimer ? { entity: 'climate.living_room', timer: 'timer.ac_living_program' } : { entity: 'climate.living_room', schedule: 'schedule.living_room_ac', pause_entities: ['input_boolean.vacation'] });
 document.getElementById('wrap').appendChild(el);
 el.hass = hass;
 await new Promise(r => setTimeout(r, 50));

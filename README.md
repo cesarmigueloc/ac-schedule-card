@@ -85,6 +85,10 @@ Behaviour:
 
 A separate card, `custom:ac-timer-card`, in the same file as the schedule card. HACS installs both, and both appear in the card picker. It shows a countdown and one button per duration. A button turns the AC on if it is off and starts the timer. **Cancel** stops the timer and leaves the AC on.
 
+| | |
+|---|---|
+| <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/timer-dark.png" width="420" alt="Timer card with a 30-minute timer running, dark theme"> | <img src="https://raw.githubusercontent.com/cesarmigueloc/ac-schedule-card/main/docs/images/timer-light.png" width="420" alt="Timer card with no timer running, light theme"> |
+
 The card does not turn the AC off. The blueprint does, when the timer finishes, so it works with the browser closed. Use the same timer the blueprint uses for this AC. You can create the automation even if you use no programs: pick an empty schedule helper.
 
 The timer is shared with the programs. A running program shows its remaining time in this card, and a button press replaces it.
